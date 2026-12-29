@@ -35,7 +35,8 @@ on the browser's WebGPU). NumPy is the one Python dependency.
 
 User documentation is at [ebsdsim.readthedocs.io](https://ebsdsim.readthedocs.io/).
 
-You can also run ebsdsim in your browser without local installation: [ebsdsim.html](https://zacharyvarley.github.io/files/ebsdsim/ebsdsim.html).
+**Without installing anything:** [zacharyvarley.github.io/ebsdsim](https://zacharyvarley.github.io/ebsdsim/) runs it in
+your browser, on your own graphics card (Chrome or Edge 137 or later).
 
 ## Installation
 
@@ -131,7 +132,7 @@ ebsdsim
 ```
 
 serves the web app on `http://127.0.0.1:4190/` and opens it in the browser (Chrome or Edge 137 or
-later). Search the crystal library or open a CIF, edit the cell and sites, see the depth and energy of
+later). The same app is at [zacharyvarley.github.io/ebsdsim](https://zacharyvarley.github.io/ebsdsim/). Search the crystal library or open a CIF, edit the cell and sites, see the depth and energy of
 the backscattered electrons, simulate, look at the master on a globe or in the Lambert and stereographic
 projections, one energy bin (or, if asked for, one atom site) at a time, and save the `.npz`. Crystals whose Debye-Waller
 factors were not measured at room temperature are marked. In the crystal and the pattern a drag turns the view,

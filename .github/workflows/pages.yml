@@ -1,0 +1,65 @@
+name: pages
+
+# The web app at https://zacharyvarley.github.io/ebsdsim/, built from main whenever something it is
+# made of changes (or by hand: Actions, pages, Run workflow). A release deploys it too, with the
+# list of kernels to compile ahead (release.yml).
+#
+# Once, in the repository settings: Pages, Source, GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "src/**"
+      - "shaders/**"
+      - "data/crystals.npz"
+      - "build.zig"
+      - "scripts/build_web.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Wasm and site
+        run: |
+          zig build wasm
+          node scripts/build_web.mjs
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

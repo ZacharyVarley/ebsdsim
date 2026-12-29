@@ -3,7 +3,7 @@
 // npm packages (Node 22+: the built-in WebSocket).
 //
 //   node tests/test_web.mjs                        the repo's app (zig build wasm first)
-//   node tests/test_web.mjs --dir dist/web         a built site
+//   node tests/test_web.mjs --dir dist/web         a built site, under /ebsdsim/ as on GitHub Pages
 //   CHROME=/path/to/chrome node tests/test_web.mjs
 //   node tests/test_web.mjs --dir dist/web --save-pipelines dist/web/ebsdsim/pipelines.json
 //                                                  … and record the pipelines it compiled: the
@@ -25,7 +25,8 @@ const args = process.argv.slice(2);
 const dir = args.includes("--dir") ? args[args.indexOf("--dir") + 1] : null;
 const savePipelines = args.includes("--save-pipelines") ? args[args.indexOf("--save-pipelines") + 1] : null;
 const port = 4300 + Math.floor(Math.random() * 500);
-const appUrl = `http://127.0.0.1:${port}/${dir ? "" : "web/app/"}`;
+const base = dir ? "/ebsdsim/" : "/";
+const appUrl = `http://127.0.0.1:${port}${base}${dir ? "" : "web/app/"}`;
 
 function chromePath() {
   if (process.env.CHROME) return process.env.CHROME;
@@ -46,7 +47,7 @@ const check = (name, ok, info = "") => {
 };
 
 // ── the static server and the browser ──
-const server = spawn(process.execPath, [join(ROOT, "scripts", "serve.mjs"), "--port", String(port), ...(dir ? ["--dir", dir] : [])], { stdio: "ignore" });
+const server = spawn(process.execPath, [join(ROOT, "scripts", "serve.mjs"), "--port", String(port), ...(dir ? ["--dir", dir, "--base", "ebsdsim"] : [])], { stdio: "ignore" });
 const profile = mkdtempSync(join(tmpdir(), "ebsdsim-chrome-"));
 const flags = [
   "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",

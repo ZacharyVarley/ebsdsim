@@ -36,6 +36,8 @@ globe or in the Lambert and stereographic projections, one energy bin (or atom s
 ``.npz``. It runs in the browser (Chrome or Edge 137 or later, for WebGPU and WebAssembly JavaScript Promise
 Integration); nothing leaves the machine.
 
+The same app is at https://zacharyvarley.github.io/ebsdsim/, with nothing to install.
+
 From source
 -----------
 

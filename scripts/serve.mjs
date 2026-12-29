@@ -2,7 +2,8 @@
 // Static dev server for the repo root (web/app, with the engine from web/ebsdsim.js and
 // zig-out/web/). WebGPU needs a secure context; http://localhost and 127.0.0.1 count as one.
 //   node scripts/serve.mjs [--port 4190]
-//   node scripts/serve.mjs --dir dist/web --port 4191     (a built site as is, e.g. to check a deploy)
+//   node scripts/serve.mjs --dir dist/web --base ebsdsim --port 4191     (a built site as GitHub Pages serves
+//                                                                         it, under /ebsdsim/)
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
@@ -18,6 +19,7 @@ const args = process.argv.slice(2);
 const port = +(args[args.indexOf("--port") + 1] || process.env.PORT || 4190);
 const dir = args.includes("--dir") ? resolve(REPO, args[args.indexOf("--dir") + 1]) : null;
 const ROOT = dir || REPO;
+const base = args.includes("--base") ? `/${args[args.indexOf("--base") + 1]}/` : "/";
 
 // Paths the pages fetch next to themselves, mapped onto the repo (scripts/build_web.mjs lays
 // the deployed site out the same).
@@ -29,6 +31,8 @@ const ALIASES = dir ? [] : [
 
 createServer((req, res) => {
   let path = decodeURIComponent(req.url.split("?")[0]);
+  if (!path.startsWith(base)) { res.writeHead(404).end("not found"); return; }
+  path = path.slice(base.length - 1);
   if (path === "/" && !dir) { res.writeHead(302, { Location: "/web/app/" }).end(); return; }
   for (const [from, to] of ALIASES) if (path.startsWith(from)) { path = to + path.slice(from.length); break; }
   if (path.endsWith("/")) path += "index.html";
@@ -52,4 +56,4 @@ createServer((req, res) => {
   }
   res.writeHead(200, { ...head, "Content-Length": size });
   createReadStream(file).pipe(res);
-}).listen(port, "127.0.0.1", () => console.log(`ebsdsim dev server: http://127.0.0.1:${port}/`));
+}).listen(port, "127.0.0.1", () => console.log(`ebsdsim dev server: http://127.0.0.1:${port}${base}`));

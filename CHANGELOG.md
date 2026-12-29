@@ -37,7 +37,7 @@ the web app. Scripts written for 0.2 still run, and the `.npz` format is unchang
   are not from room temperature, or were not measured.
 - `ebsdsim.search()` also gives the number of atom `sites`. Any number of them can be simulated.
 - `per_site`: the pattern of every atom site too.
-- The web app, served by the `ebsdsim` command (or `python -m ebsdsim`): search the library or open a
+- The web app, at <https://zacharyvarley.github.io/ebsdsim/> and served by the `ebsdsim` command (or `python -m ebsdsim`): search the library or open a
   CIF, edit the cell and the sites, see the electrons, simulate, look at the master on a globe or in the
   Lambert and stereographic projections (both hemispheres side by side, the whole sphere or the
   fundamental sector alone; the globe with the crystal beside it in the same orientation), zoom, move and turn every

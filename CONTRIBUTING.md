@@ -102,7 +102,8 @@ attaches them and the site to a GitHub Release and deploys the web app to GitHub
    `ebsdsim`, owner `ZacharyVarley`, repository `ebsdsim`, workflow `release.yml`,
    environment `pypi`.
 2. GitHub **Settings → Environments**: create environment `pypi`.
-3. GitHub **Settings → Pages**: source GitHub Actions (for the web app).
+3. GitHub **Settings → Pages**: source GitHub Actions. From then on every push to `main` that changes the
+   web app deploys it ([pages workflow](.github/workflows/pages.yml)).
 
 **Each release**
 

@@ -32,6 +32,7 @@ dependencies = ["numpy>=1.21"]
 [project.urls]
 Homepage = "https://github.com/ZacharyVarley/ebsdsim"
 Documentation = "https://ebsdsim.readthedocs.io/"
+"Web app" = "https://zacharyvarley.github.io/ebsdsim/"
 Repository = "https://github.com/ZacharyVarley/ebsdsim"
 Issues = "https://github.com/ZacharyVarley/ebsdsim/issues"
 Changelog = "https://github.com/ZacharyVarley/ebsdsim/blob/main/CHANGELOG.md"
