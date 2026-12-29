@@ -22,12 +22,12 @@ Result container
 .. autoclass:: ebsdsim.MasterPattern
    :members: halfw, side, n_bins, from_npz, save, lambert_data
 
-The engine
-----------
+Engine
+------
 
-:func:`~ebsdsim.master_pattern` drives one engine, shared by the process. To keep a crystal
-and change it between runs, get the backscattered electrons, read a run's progress, or look at a
-master's energy bins and sites one at a time, drive an :class:`~ebsdsim.Engine` yourself.
+:func:`~ebsdsim.master_pattern` uses one engine that is shared by the process. Create an
+:class:`~ebsdsim.Engine` to keep a crystal between runs, compute the backscatter yield, follow the progress of a
+simulation, or read single energy bins and sites.
 
 .. automodule:: ebsdsim.engine
    :members: Engine, EngineError, shared_engine

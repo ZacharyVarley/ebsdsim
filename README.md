@@ -8,35 +8,13 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21908721.svg)](https://doi.org/10.5281/zenodo.21908721)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-ebsdsim computes EBSD master patterns from a crystal structure: the intensity of the
-backscattered electrons in every direction, with dynamical diffraction, on the GPU. You give it a
-CIF, a cell and its atoms, or one of 54,462 crystals that come with it, the beam's energy and the
-sample's tilt.
+ebsdsim computes dynamical EBSD master patterns from crystal structures on the GPU. Input is a CIF
+file, a unit cell with its atoms, or an entry of the bundled crystal library. Master patterns are
+saved as raw intensities in compressed `.npz` files, and display scaling is applied when you load
+them.
 
-It works in two steps:
-
-1. **The electrons.** The transport equation gives how many electrons come back, with how much
-   energy, in which direction and from which depth. It is computed from each atom's own potential,
-   with nothing fitted to measurements, and solved directly, without a Monte Carlo simulation.
-2. **The diffraction.** For each energy bin, the intensity that leaves the crystal is solved in every
-   direction, with one of two solvers:
-   - *Folded waves*, for short ways out of the crystal. The wave of one emitter flies up through
-     the lattice planes. All exit directions that differ by a reciprocal lattice vector of the
-     plane are solved at once, by fast Fourier transforms.
-   - *Tiles*, for long ways out. Neighboring directions share one set of about 100 to 200 strong
-     beams. The other beams are added by perturbation.
-
-The result is saved as raw intensities in a compressed `.npz`; display scaling is applied when you
-load it. The file format is the one of ebsdsim 0.2.
-
-One engine, written in Zig and WGSL on [wgpu-native](https://github.com/gfx-rs/wgpu-native)
-(Vulkan, Metal, Direct3D 12), serves the Python package and the web app (compiled to WebAssembly,
-on the browser's WebGPU). NumPy is the one Python dependency.
-
-User documentation is at [ebsdsim.readthedocs.io](https://ebsdsim.readthedocs.io/).
-
-**Without installing anything:** [zacharyvarley.github.io/ebsdsim](https://zacharyvarley.github.io/ebsdsim/) runs it in
-your browser, on your own graphics card (Chrome or Edge 137 or later).
+- User documentation: [ebsdsim.readthedocs.io](https://ebsdsim.readthedocs.io/)
+- Web app, no installation needed: [zacharyvarley.github.io/ebsdsim](https://zacharyvarley.github.io/ebsdsim/)
 
 ## Installation
 
@@ -44,12 +22,14 @@ your browser, on your own graphics card (Chrome or Edge 137 or later).
 pip install ebsdsim
 ```
 
-The wheels carry the engine and wgpu-native for Linux, macOS and Windows (x86-64 and
-ARM64). Simulations need a GPU; loading saved files needs NumPy alone. See the
-[installation guide](https://ebsdsim.readthedocs.io/en/latest/installation.html)
-for GPU drivers and building from source.
+Wheels are built for Linux, macOS, and Windows on x86-64 and ARM64. NumPy is the only Python
+dependency. Simulations require a GPU with a Vulkan, Metal, or Direct3D 12 driver. See the
+[installation guide](https://ebsdsim.readthedocs.io/en/latest/installation.html) for GPU drivers and
+source builds.
 
 ## Quick start
+
+Master pattern of GaN at 20 kV and 70° tilt:
 
 ```python
 import ebsdsim as es
@@ -64,7 +44,7 @@ mp = es.master_pattern_from_cif(
 mp.save("GaN-master-pattern.npz")
 ```
 
-The electrons alone:
+Backscatter yield and mean depth, without diffraction:
 
 ```python
 with es.Engine() as eng:
@@ -73,73 +53,78 @@ with es.Engine() as eng:
     print(e["electrons_back"], e["mean_depth_nm"])
 ```
 
-Any crystal of the library, which holds the inorganic entries of the Crystallography Open Database:
+Crystal library search:
 
 ```python
 for c in es.search(elements=["Fe", "S"], only=True, density=(4.8, 5.2), b="room"):
     print(c["cod_id"], c["formula"], c["mineral"], c["density"])
 ```
 
-It is one plain `.npz` file, [`data/crystals.npz`](data/crystals.npz), described in the
-[docs](https://ebsdsim.readthedocs.io/en/latest/library.html). See also
-[`examples/01_quick_start.ipynb`](examples/01_quick_start.ipynb).
+[`examples/01_quick_start.ipynb`](examples/01_quick_start.ipynb) is a longer example. Scripts written
+for ebsdsim 0.2 still run, and options that no longer apply are ignored with a warning.
 
-Scripts written for ebsdsim 0.2 still run. Options that no longer have an effect (`rank`,
-`mc_backend`, the Bethe parameters and others) are ignored, with one warning that names them.
+## Crystal library
 
-## Accuracy and speed
+54,462 inorganic crystals from the [Crystallography Open Database](https://www.crystallography.net/cod/)
+ship with the package as a plain NumPy archive, [`data/crystals.npz`](data/crystals.npz). Entries are
+marked when their Debye-Waller factors were not measured, or not at room temperature. The
+[library page](https://ebsdsim.readthedocs.io/en/latest/library.html) describes the search options and
+the file.
 
-`level` sets how much work goes into a direction. Measured at 20 kV on an RTX 5070:
+## Method
 
-| `level` | Error, median (worst) of ten crystals | Time per direction and energy bin | 1001 x 1001 master of Ni | of GaN |
-| --- | --- | --- | --- | --- |
-| `"fast"` | 13% (33%) | 1.0 µs | 0.2 s | 1.3 s |
-| `"standard"` (default) | 9% (23%) | 1.8 µs | 0.5 s | 3.1 s |
-| `"accurate"` | 7% (17%) | 6.3 µs | 0.7 s | 14 s |
-| `"highest"` | 4% (9%) | 0.8 to 3 ms | 6 minutes | 1.7 hours |
+### Backscatter yield
 
-- The error is the rms difference from the full solution, divided by the pattern's contrast. It is
-  the error of the diffraction alone. The full solution is the wave equation, integrated with all
-  beams that still change the answer, for the same way out of the crystal.
-- The worst case is a garnet. At 10 kV its error is 67%, 41% and 24% at the three levels (3, 6 and 14 µs).
-- After its first energy bin a pattern's error is measured on 512 directions. When it is too large the pattern is
-  computed again, finer, at up to 10 µs a direction, and when it may still be wrong there is a warning. With
-  `depth="elastic"`, the default, that concerns one crystal in seven. With `"thermal"` it is most of them, and
-  about one in ten stays wrong.
-  [What depth means](https://ebsdsim.readthedocs.io/en/latest/parameters.html#where-the-way-out-starts), and the
-  [self-check](https://ebsdsim.readthedocs.io/en/latest/parameters.html#the-self-check).
-- The self-check adds 0.05 to 0.15 s to these times. The web app needs 1.3 to 2 times as long. A first run takes 1 to
-  7 s more there, and about 1 s in Python, because the GPU's driver compiles the kernels. Most of them serve every
-  crystal, so that the next one needs only a few of its own.
-- These times are from one card. On others the engine picks kernels to suit: with subgroups or without, and
-  for 32 KB of workgroup memory or more. AMD, Intel and Apple GPUs have not been timed.
-- Sharp patterns such as silicon's need more pixels than the default (see `halfw` in the
-  [parameters](https://ebsdsim.readthedocs.io/en/latest/parameters.html)).
+ebsdsim solves the electron transport equation for a flat, tilted sample. The solution is the
+backscatter yield as a function of energy, depth, and exit direction. Elastic cross sections are
+computed for each element with relativistic partial waves, and energy losses follow from the
+absorption spectra of the elements through dielectric theory. The solver is deterministic, and no
+parameter is fitted to measured yields.
 
-The electrons take about 0.1 s. The share that comes back agrees with published measurements to 0.009
-(median of 695 values, 39 materials, beam straight down) and to 0.028 on tilted samples (115 values,
-11 materials).
+### Dynamical diffraction
 
-## What is left out
+The energy spectrum is divided into bins, and each bin is simulated at its own voltage. The signal
+from a source decays exponentially along its path to the surface, with an escape length from the
+transport solution. The crystal potential uses the electron scattering factors of Weickenmeier and Kohl
+and a Debye-Waller factor for every site.
 
-- Bremsstrahlung. It changes the number of electrons that come back by less than 0.2%.
-- The sample is flat and uniform: no surface roughness, no coating, no texture.
+ebsdsim selects one of two solvers for each energy bin. Short escape lengths use a multislice
+calculation. By reciprocity, the wave starts at an emitting atom and propagates to the surface, so one
+Fourier grid covers all exit directions that differ by a reciprocal lattice vector of the slice plane.
+Long escape lengths use a many-beam calculation in which neighboring exit directions share their strong
+beams and weak beams enter through perturbation theory. The `"highest"` level solves every exit
+direction separately with all beams.
 
-## The web app
+## Accuracy
+
+The `level` option trades accuracy for speed.
+
+| `level` | Median error | Relative time |
+| --- | --- | --- |
+| `"fast"` | 13% | 1 |
+| `"standard"` (default) | 9% | 2 |
+| `"accurate"` | 7% | 6 |
+| `"highest"` | 5% | 3000 |
+
+Errors are rms differences from a converged many-beam solution at the same escape length, relative to
+the standard deviation of the pattern, for ten test crystals at 20 kV.
+Relative time is the computing time per exit direction.
+
+After the first energy bin, ebsdsim recomputes a sample of exit directions more accurately to estimate
+the error of the pattern. The pattern is recomputed at a finer setting when the estimate is too large,
+and a warning is issued when the error may still be large. See
+[Self-check](https://ebsdsim.readthedocs.io/en/latest/parameters.html#self-check).
+
+## Web app
 
 ```bash
 ebsdsim
 ```
 
-serves the web app on `http://127.0.0.1:4190/` and opens it in the browser (Chrome or Edge 137 or
-later). The same app is at [zacharyvarley.github.io/ebsdsim](https://zacharyvarley.github.io/ebsdsim/). Search the crystal library or open a CIF, edit the cell and sites, see the depth and energy of
-the backscattered electrons, simulate, look at the master on a globe or in the Lambert and stereographic
-projections, one energy bin (or, if asked for, one atom site) at a time, and save the `.npz`. Crystals whose Debye-Waller
-factors were not measured at room temperature are marked. In the crystal and the pattern a drag turns the view,
-a drag with shift or the right button moves it, scrolling or a pinch zooms, and Ctrl with scrolling twists it. It also opens `.npz` files written by the Python package.
-Nothing leaves the machine.
-
-From a checkout: `zig build wasm`, then `node scripts/serve.mjs`.
+starts the web app at `http://127.0.0.1:4190/`. The app searches the crystal library, opens CIF and
+`.npz` files, and shows the crystal, the backscatter yield, and the dynamical pattern. Master patterns
+are drawn as a globe or in Lambert and stereographic projections, and saved in the same `.npz` format.
+All computation runs on your own GPU, and no data is uploaded. Chrome or Edge 137 or later is required.
 
 ## Documentation
 
@@ -149,7 +134,8 @@ From a checkout: `zig build wasm`, then `node scripts/serve.mjs`.
 - [API reference](https://ebsdsim.readthedocs.io/en/latest/api.html)
 - [Changelog](CHANGELOG.md)
 
-Development and releases: [CONTRIBUTING.md](CONTRIBUTING.md).
+The engine is written in Zig and WGSL on [wgpu-native](https://github.com/gfx-rs/wgpu-native), and compiled
+to WebAssembly for the web app. [CONTRIBUTING.md](CONTRIBUTING.md) covers development and releases.
 
 ## Citation
 

@@ -335,10 +335,10 @@ _CHOICES = {
 }
 # what a depth other than the default means
 _DEEPER = {
-    "thermal_no_loss": "the way out is typically 1.5 times longer. The pattern differs from the usual one "
+    "thermal_no_loss": "the escape length is typically 1.5 times longer than with \"elastic\". The pattern differs, "
     "and takes about 1.5 times as long",
-    "thermal": "the way out is typically 3.5 times longer, more than published work supports, because energy "
-    "losses on it are ignored. The pattern takes much longer, and about one in ten is wrong",
+    "thermal": "the escape length is typically 3.5 times longer than with \"elastic\", more than published work "
+    "supports, because energy losses are ignored. The pattern takes much longer, and about one in ten is wrong",
 }
 # what ebsdsim 0.2 took and this engine has no use for: accepted and ignored, with one warning
 _LEGACY_SOLVERS = ("galerkin", "smith", "lu_smith", "smith_iterative")
@@ -479,10 +479,10 @@ def master_pattern(
     verbosity: int = 0,
     **legacy: Any,
 ) -> MasterPattern:
-    """Simulate an EBSD master pattern for a material given by hand.
+    """Simulate an EBSD master pattern for a :class:`Material`.
 
-    Needs a GPU the system can reach through Vulkan, Metal or Direct3D 12. Returns raw
-    dynamical intensities; call :meth:`MasterPattern.lambert_data` for display scaling.
+    Requires a GPU with a Vulkan, Metal, or Direct3D 12 driver. Intensities are raw;
+    :meth:`MasterPattern.lambert_data` applies display scaling.
 
     Parameters
     ----------
@@ -493,51 +493,46 @@ def master_pattern(
     halfw : int
         Lambert half-width, 8 to 2000; the side is ``1 + 2 * halfw`` (default ``500``).
     level : {"fast", "standard", "accurate", "highest"}
-        How much work goes into a direction (default ``"standard"``): more is slower and closer
-        to the full answer. ``"highest"`` takes milliseconds for a direction instead of microseconds: minutes for a
-        small cell, hours for a large one without symmetry.
+        Accuracy level (default ``"standard"``). ``"highest"`` takes milliseconds instead of microseconds per
+        exit direction, which is minutes for a small cell and hours for a large one without symmetry.
     solver : {"auto", "folded", "tiles"}
-        The diffraction solver: folded waves for short escape lengths and tiles of near beams
-        for long ones (``"auto"``, default), or one of them throughout.
+        Diffraction solver: multislice (``"folded"``), many-beam (``"tiles"``), or a selection for each
+        energy bin from its escape length (``"auto"``, default).
     dmin : float
-        The smallest spacing of the lattice planes that count, nm, 0.01 to 0.5 (default ``0``: chosen for
-        each crystal, typically 0.02 to 0.03). The metadata's ``bin_solvers`` say what it was, and
-        how many beams that made.
+        Smallest lattice plane spacing, nm, 0.01 to 0.5 (default ``0``: chosen for each crystal, typically
+        0.02 to 0.03). ``bin_solvers`` in the metadata records the value and the number of beams.
     depth : {"elastic", "thermal_no_loss", "thermal"}
-        Where the electrons' way out of the crystal starts: at their last elastic collision
-        (default, the usual choice), or at the last one that shook the atom. ``"thermal_no_loss"``
-        counts only the electrons that lost no energy after that, ``"thermal"`` all. Both
-        give a longer way out, and a ``UserWarning``.
+        Source depth: the last elastic collision (default, the common convention), or the last thermal
+        diffuse scattering event, for electrons without a later energy loss (``"thermal_no_loss"``) or for
+        all electrons (``"thermal"``). The last two give longer escape lengths and raise a ``UserWarning``.
     energy_binwidth_keV : float
-        Width of the energy bins, keV (default ``1``, at least ``0.05``).
+        Energy bin width, keV (default ``1``, at least ``0.05``).
     sigma_deg : float
         Sample tilt, degrees, 0 to 80 (default ``70``).
     band_gap_ev : float
-        The band gap of an insulator, eV (default ``0``: none, or not known). It holds back the
-        small energy losses.
+        Band gap of an insulator, eV, which suppresses small energy losses (default ``0``: none or unknown).
     escape_nm : float
-        The mean way the electrons travel out of the crystal, nm, for every energy bin (default
-        ``0``: from the transport equation, for each bin).
+        Escape length for every energy bin, nm (default ``0``: from the transport solution).
     marginal_coverage : float
-        Share of the backscattered electrons whose energy bins are simulated, from the least
-        loss down (default ``1``: every bin); the bins kept are reweighted.
+        Fraction of the backscatter yield to simulate, in order of increasing energy loss (default ``1``:
+        all bins). The weights of the selected bins are renormalized.
     relative_image_stop : float
-        Stop adding energy bins once one changes the pattern by less than this, relatively
-        (default ``0.01``; ``0`` solves every bin).
+        Bins are added until one changes the pattern by less than this fraction (default ``0.01``; ``0``
+        adds all bins).
     self_check : bool
-        Measure the pattern's error on 512 directions after its first energy bin, and compute it finer than
-        ``level`` when it is too large (more than 30, 20 or 15 % at the three levels), at up to about 10 µs
-        a direction (default ``True``). A pattern that may still be wrong gives a ``RuntimeWarning``.
+        Estimate the error on a sample of exit directions after the first energy bin, and recompute at a
+        finer setting when it is too large (default ``True``). A ``RuntimeWarning`` is raised when the error
+        may still be large.
     per_site : bool
-        Keep the pattern of every atom site too, not only of all of them together (default ``False``).
-        Slower for large cells, and the result has as many times the size. An
-        :class:`~ebsdsim.engine.EngineError` says when that is too much.
+        Store the pattern of every atom site in addition to their sum (default ``False``). Slower for large
+        cells, and storage grows with the number of sites. An :class:`~ebsdsim.engine.EngineError` is raised
+        when the result would be too large.
     verbosity : {0, 1, 2}
-        0 silent; 1 progress; 2 progress and the engine's log (on stderr).
+        0 silent, 1 progress, 2 progress and the engine log (on stderr).
     **legacy
         Options of ebsdsim 0.2 that no longer have an effect (``rank``, ``mc_backend``,
-        ``bethe_c_strong``, ...). They are ignored, with one :class:`LegacyOptionWarning` that
-        names them; so are 0.2's values of ``solver``.
+        ``bethe_c_strong``, ...) and ``solver`` values of 0.2. They are ignored, and one
+        :class:`LegacyOptionWarning` lists them.
 
     Returns
     -------

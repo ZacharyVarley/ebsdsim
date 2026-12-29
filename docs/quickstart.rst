@@ -8,8 +8,8 @@ Install
 
    pip install ebsdsim
 
-A GPU (Vulkan, Metal or Direct3D 12) is required to run simulations; loading saved
-files needs NumPy alone.
+Simulations require a GPU with a Vulkan, Metal, or Direct3D 12 driver. Loading saved files
+requires only NumPy.
 
 From a CIF file
 ---------------
@@ -24,7 +24,7 @@ also have names (``"Ni"``, ``"GaN"``, ``"Si"`` and others; :func:`ebsdsim.preset
    mp = es.master_pattern_from_cif(
        "GaN",                  # or 7234259, or "my_crystal.cif"
        voltage_kv=20.0,
-       sigma_deg=70.0,         # the sample's tilt
+       sigma_deg=70.0,         # sample tilt
        halfw=250,              # 501 x 501 pixels; the default 500 gives 1001 x 1001
        level="standard",       # or "fast", "accurate", "highest"
    )
@@ -55,12 +55,11 @@ From a manual material
    )
    mp = es.master_pattern(ni, voltage_kv=20.0, halfw=250)
 
-The backscattered electrons
----------------------------
+Backscatter yield
+-----------------
 
-An :class:`~ebsdsim.Engine` keeps its crystal and settings between calls.
-:meth:`~ebsdsim.Engine.electrons` returns what the simulation starts from: how many electrons
-come back, with how much energy, in which direction and from which depth.
+:meth:`~ebsdsim.Engine.electrons` returns the backscatter yield as a function of energy, depth, and exit
+direction. An :class:`~ebsdsim.Engine` keeps its crystal and settings between calls.
 
 .. code-block:: python
 
@@ -71,15 +70,15 @@ come back, with how much energy, in which direction and from which depth.
        eng.configure(voltage_kv=20.0, sigma_deg=70.0)
        e = eng.electrons()
 
-   print(e["electrons_back"])              # per electron of the beam
-   print(e["mean_depth_nm"]["elastic"])    # of the last elastic collision
-   spectrum = e["depth"]["elastic"]["density"].sum(1) / e["loss_width_ev"]   # per eV lost
+   print(e["electrons_back"])              # per beam electron
+   print(e["mean_depth_nm"]["elastic"])    # mean depth of the last elastic collision
+   spectrum = e["depth"]["elastic"]["density"].sum(1) / e["loss_width_ev"]   # per eV of energy loss
    profile = e["depth"]["elastic"]["density"].sum(0) / e["depth"]["elastic"]["dz_nm"]   # per nm
 
-One step at a time
-------------------
+Single energy bins and sites
+----------------------------
 
-The same engine simulates, reports its progress, and shows one energy bin or one site alone.
+An :class:`~ebsdsim.Engine` also reports progress and returns the pattern of a single energy bin or atom site.
 
 .. code-block:: python
 
@@ -87,20 +86,19 @@ The same engine simulates, reports its progress, and shows one energy bin or one
        eng.read_cif(es.presets()["GaN"])
        eng.configure(halfw=200, level="fast", per_site=True)
        summary = eng.simulate(progress=print)
-       north, south = eng.sheets(bin=0, site=0)       # Ga alone (per_site), in the first bin
+       north, south = eng.sheets(bin=0, site=0)       # first bin, Ga only (needs per_site)
        open("GaN.npz", "wb").write(eng.npz())
 
-The web app
------------
+Web app
+-------
 
-``ebsdsim`` (or ``python -m ebsdsim``) serves the web app on ``http://127.0.0.1:4190/``:
-the same engine in the browser, with the electrons, the crystal's cell, and the master on a globe
-and in the Lambert and stereographic projections.
+``ebsdsim`` (or ``python -m ebsdsim``) starts the web app at ``http://127.0.0.1:4190/``. The app runs the same
+engine in the browser and shows the crystal, the backscatter yield, and the dynamical pattern.
 
 Display scaling
 ---------------
 
-Simulation results are never min–max normalized. For display:
+Simulation results are raw intensities. For display:
 
 .. code-block:: python
 

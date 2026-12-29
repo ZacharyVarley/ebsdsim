@@ -213,44 +213,40 @@ class Engine:
         All counts are per electron of the beam. Lists of numbers are float64 arrays.
 
         beam_kv, tilt_deg, gap_ev
-            What it was computed for (kV, degrees, eV).
+            Beam energy (kV), sample tilt (degrees), and band gap (eV) of the calculation.
         electrons_back
-            Backscattered electrons (the yield, without secondary electrons).
+            Backscatter yield, without secondary electrons.
         share_last2
-            Those of them that lost less than 2% of the beam's energy.
+            Yield of electrons that lost less than 2% of the beam energy.
         mean_free_path_nm
-            ``{"elastic", "loss"}``: the mean way between two elastic collisions and between two
-            energy losses, at the beam's energy (nm).
+            ``{"elastic", "loss"}``: elastic and inelastic mean free path at the beam energy (nm).
         mean_depth_nm
-            ``{"elastic", "thermal", "turning"}``: mean depth below the surface (nm) of an
-            electron's last elastic collision, of its last collision that shook the atom, and of
-            the deepest point it reached.
+            ``{"elastic", "thermal", "turning"}``: mean depth (nm) of the last elastic collision, of the
+            last thermal diffuse scattering event, and of the deepest point of the path.
         loss_ev, loss_width_ev
-            ``(G,)``: the energy lost at each of the G energy steps and the width of the step (eV).
+            ``(G,)``: energy loss and width of each energy step (eV).
         cos, cos_weight
-            ``(16,)``: cosine of the exit direction's angle to the surface normal, and its
-            integration weight (they sum to 1).
+            ``(16,)``: cosine of the exit angle to the surface normal, and its integration weight. The
+            weights sum to 1.
         azimuth_deg
-            ``(24,)``: the exit direction's azimuth, 0 to 180 degrees, from the direction the beam
-            travels along the surface (0: forward). The other half is its mirror image.
+            ``(24,)``: azimuth of the exit direction, 0 to 180 degrees, where 0 is forward along the
+            surface. The other half is the mirror image.
         exit
-            ``(G, 16, 24)``: electrons per steradian in every energy step, exit angle and azimuth.
+            ``(G, 16, 24)``: yield per steradian in every energy step, exit angle, and azimuth.
             ``(exit * cos_weight[:, None]).sum() * 2 * pi / 24`` is ``electrons_back``.
-            Where hardly any electron leaves, a value can be slightly below zero (by up to 2% of the
-            largest, in light crystals and near the beam's energy).
+            Values can be slightly negative where the yield is very small, by up to 2% of the maximum in
+            light crystals near the beam energy.
         depth
-            ``{"elastic", "thermal", "turning"}``, each with ``kind`` (its name), ``z_nm`` and
-            ``dz_nm`` ``(Z,)`` (the middle and the width of the depth steps, nm) and ``density``
-            ``(G, Z)``: electrons in every energy step and depth step.
+            ``{"elastic", "thermal", "turning"}``, each with ``kind`` (its name), ``z_nm`` and ``dz_nm``
+            ``(Z,)`` (center and width of the depth steps, nm), and ``density`` ``(G, Z)``: yield in every
+            energy and depth step.
         bins
-            The energy bins of ``energy_binwidth_keV`` from the beam's energy down, a list of
+            Energy bins of width ``energy_binwidth_keV``, from the beam energy down. A list of
             ``{"kv", "kv_low", "weight", "escape_nm": {"elastic", "thermal_no_loss", "thermal"},
-            "share_no_loss"}``: the bin's upper and lower energy (keV), its share of the
-            backscattered electrons (they sum to 1), and the mean way to the surface ALONG the exit
-            direction (nm): from the last elastic collision, and from the last one that shook the
-            atom, for the electrons that lost no energy after it (``share_no_loss`` of the bin's) and
-            for all. The setting ``depth`` picks which way the diffraction of the bin takes; it is
-            longer than the depth."""
+            "share_no_loss"}``: upper and lower energy (keV), share of the backscatter yield (the shares
+            sum to 1), and escape length along the exit direction (nm) for each source ``depth``.
+            ``share_no_loss`` is the fraction of the bin without an energy loss after the last thermal
+            diffuse event. Escape lengths are longer than the depths."""
         r = self._json(self._lib.es_electrons, "electrons")
         for k in ("loss_ev", "loss_width_ev", "cos", "cos_weight", "azimuth_deg"):
             r[k] = np.array(r[k], np.float64)
@@ -263,13 +259,11 @@ class Engine:
     def light(
         self, voltage_kv: float, escape_nm: float, directions: Any, per: int = 1
     ) -> np.ndarray:
-        """The intensity from every site in given directions: ``directions`` is ``(n, 3)``, vectors out
-        of the crystal in its Cartesian frame (that of ``MasterPattern.khat``); the result is
-        ``(n, n_sites)`` float32. One voltage (kV) and one mean way out of the crystal (nm), under
-        the settings ``level`` and ``solver``. ``per``: that many directions in a row are neighbors
-        on the sphere and share one tile (1: unrelated directions). Mainly for tests:
-        :meth:`simulate` does this for every direction of the fundamental sector and every energy
-        bin."""
+        """Intensity of every site in the given exit directions, as an ``(n, n_sites)`` float32 array.
+        ``directions`` is ``(n, 3)``, in the Cartesian frame of ``MasterPattern.khat``. ``voltage_kv`` and
+        ``escape_nm`` are the beam energy (kV) and the escape length (nm), and the settings ``level`` and
+        ``solver`` apply. ``per`` consecutive directions are neighbors on the sphere and share one tile
+        (1: unrelated directions). Intended for tests."""
         d = np.array(directions, np.float64).reshape(-1, 3)
         d = np.ascontiguousarray(d / np.linalg.norm(d, axis=1, keepdims=True), np.float32)
         out = np.zeros((len(d), len(self.crystal()["sites"])), np.float32)
