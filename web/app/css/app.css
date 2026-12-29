@@ -358,8 +358,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .lib-row .more:hover { color: var(--text); border-color: var(--accent); }
 
 /* ── status and log ── */
-.console { background: var(--panel); border-top: 1px solid var(--line); min-width: 0; }
-.console-bar { position: relative; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 16px; cursor: pointer; color: var(--muted); font-size: 14px; }
+.console { position: relative; background: var(--panel); border-top: 1px solid var(--line); min-width: 0; }
+.console-bar { position: relative; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 66px 0 16px; cursor: pointer; color: var(--muted); font-size: 14px; }
 .console-bar:hover { color: var(--text); }
 .console-bar .chev { width: 12px; height: 12px; color: var(--faint); }
 .console[data-open="1"] .chev { transform: rotate(180deg); }
@@ -370,6 +370,13 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .compile { color: var(--accent); white-space: nowrap; }
 .progress { position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: var(--line); }
 .progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+#btn-cite { position: absolute; right: 8px; bottom: 2px; height: 26px; padding: 0 8px; font-size: 14px; color: var(--muted); }
+#btn-cite:hover { color: var(--text); }
+.cite { inset: auto 14px 42px auto; margin: 0; width: min(500px, calc(100vw - 28px)); padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: var(--rad); background: var(--panel); color: var(--text); }
+.cite h3 { margin: 0 0 8px; }
+.cite p { margin: 0 0 12px; user-select: text; overflow-wrap: anywhere; }
+.cite a { color: var(--accent); }
+.cite div { display: flex; gap: 8px; }
 .console-log { display: none; height: 260px; flex-direction: column; border-bottom: 1px solid var(--line); }
 .console[data-open="1"] .console-log { display: flex; }
 .console-head { display: flex; align-items: center; height: 42px; padding: 0 8px 0 16px; }
@@ -404,6 +411,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 /* (the tabs and the tools of a pattern in one row) */
 @media (max-width: 1420px) {
   .tabs button { padding: 0 8px; font-size: 15px; }
+  .tabs i { right: 1px; width: 6px; height: 6px; margin-top: -3px; }
   .bar { column-gap: 4px; padding-left: 4px; padding-right: 10px; }
   .tools { column-gap: 5px; }
   .tools :is(.seg button, button:not(.icon)) { padding: 0 6px; }

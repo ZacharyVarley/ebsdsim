@@ -16,6 +16,15 @@ const app = $("app");
 const TABS = ["crystal", "electrons", "pattern"];
 const SIZES = [100, 250, 500];
 const FIRST_CRYSTAL = 4320486; // nickel
+// (CITATION.cff has the same)
+const BIBTEX = String.raw`@software{varley_ebsdsim_2026,
+  author    = {Varley, Zachary and {\AA}nes, H{\aa}kon Wiik},
+  title     = {{ebsdsim}: {GPU}-accelerated dynamical simulation of {EBSD} {Kikuchi} master patterns},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.21908721},
+  url       = {https://doi.org/10.5281/zenodo.21908721}
+}`;
 // what the mouse does in a view (rotate.js)
 const mouseRows = (locked = false) => JSON.stringify([["Drag", locked ? "Move" : "Turn"], ["Shift or right drag", "Move"], ["Scroll or pinch", "Zoom"], ["Ctrl + scroll", "Twist"], ["Double-click", "Reset"]]);
 // the settings the electrons depend on, and with the rest the pattern
@@ -850,6 +859,9 @@ function wire() {
   $("console-bar").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLog(); } });
   $("notice-close").addEventListener("click", () => { $("notice").hidden = true; });
   $("btn-log-close").addEventListener("click", () => openLog(false));
+  const copy = (id, text) => $(id).addEventListener("click", async (e) => { const b = e.currentTarget, name = b.textContent; await navigator.clipboard.writeText(text()); b.textContent = "Copied"; setTimeout(() => { b.textContent = name; }, 1500); });
+  copy("cite-copy", () => $("cite-text").textContent);
+  copy("cite-bibtex", () => BIBTEX);
   $("btn-log-copy").addEventListener("click", () => navigator.clipboard?.writeText($("log").innerText));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && $("console").dataset.open === "1") { openLog(false); return; }

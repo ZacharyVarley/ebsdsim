@@ -313,6 +313,13 @@ try {
   check("one bin and one site alone, every projection, the difference, a color map", parts.bin[0] && /keV bin/.test(parts.bin[1]) && parts.back && parts.site[0] && /N, site 2/.test(parts.site[1]) && parts.site[2] === "1"
     && Object.values(parts.views).every(Boolean) && parts.still && parts.diff && parts.map, JSON.stringify(parts));
 
+  // the citation: a link to Zenodo, and texts to copy
+  await click("#btn-cite");
+  const cite = await evaluate(`const c = document.getElementById("cite"), copied = []; navigator.clipboard.writeText = async (t) => { copied.push(t); };
+    const open = c.matches(":popover-open"), link = c.querySelector("a").href; document.getElementById("cite-copy").click(); document.getElementById("cite-bibtex").click();
+    await new Promise((r) => setTimeout(r, 50)); c.hidePopover(); return { open, link, copied, log: document.getElementById("console").dataset.open };`);
+  check("the citation", cite.open && cite.link === "https://doi.org/10.5281/zenodo.21908721" && /^Varley, Z., & Ånes, H. W. \(2026\)/.test(cite.copied[0]) && /^@software\{[^]*\{\\AA\}nes, H\{\\aa\}kon[^]*zenodo\.21908721/.test(cite.copied[1]) && cite.log === "0", JSON.stringify(cite));
+
   // the mouse and the fingers: zoom, pan, twist; the crystal beside the globe, locked to it
   {
     const input = (type, o) => send(`Input.dispatch${type}Event`, o, sessionId);

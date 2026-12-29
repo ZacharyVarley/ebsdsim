@@ -207,9 +207,15 @@
         <span class="compile" id="compile" hidden></span>
         <span class="adapter" id="adapter"></span>
       </div>
+      <button type="button" class="ghost" id="btn-cite" popovertarget="cite">Cite</button>
     </footer>
   </div>
 
+  <div class="cite" id="cite" popover>
+    <h3>Citation</h3>
+    <p id="cite-text">Varley, Z., &amp; Ånes, H. W. (2026). <i>ebsdsim: GPU-accelerated dynamical simulation of EBSD Kikuchi master patterns</i> [Computer software]. Zenodo. <a href="https://doi.org/10.5281/zenodo.21908721" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.21908721</a></p>
+    <div><button type="button" id="cite-copy">Copy</button><button type="button" id="cite-bibtex">Copy BibTeX</button></div>
+  </div>
   <div class="notice" id="notice" role="alert" hidden><svg><use href="#i-warn"/></svg><span id="notice-text"></span><button type="button" class="ghost icon" id="notice-close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <div class="tip" id="tip" hidden></div>
   <div class="dropveil" id="dropveil" hidden><div>.cif or .npz</div></div>

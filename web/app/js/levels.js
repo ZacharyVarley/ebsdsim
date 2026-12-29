@@ -4,7 +4,7 @@ export const LEVELS = {
   fast: { name: "Fast", error: [0.13, 0.33], work: 1 },
   standard: { name: "Standard", error: [0.09, 0.23], work: 2 },
   accurate: { name: "Accurate", error: [0.07, 0.17], work: 6 },
-  highest: { name: "Highest", error: [0.04, 0.09], work: 3000 },
+  highest: { name: "Highest", error: [0.05, 0.14], work: 3000 },
 };
 export const LEVEL_TITLE = "Compared with the exact pattern";
 /** The correlation of two patterns that are `e` of their contrast apart. */
