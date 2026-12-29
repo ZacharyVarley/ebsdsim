@@ -4,17 +4,14 @@ Installation
 Requirements
 ------------
 
-- Python 3.10 – 3.13
-- NumPy ≥ 1.21, `wgpu <https://pypi.org/project/wgpu/>`_ ≥ 0.29
-- WebGPU adapter to run simulations
+- Python 3.10 to 3.13
+- NumPy ≥ 1.21 (the one dependency)
+- A GPU the system reaches through Vulkan (Linux, Windows), Metal (macOS) or Direct3D 12
+  (Windows), to run simulations; loading saved ``.npz`` files needs NumPy alone
 
-CIF files are standardized to the International Tables setting on load via the
-vendored ``cif_reader`` package (dual-origin groups use origin choice 2).
-GPU setup — drivers, headless Linux, cloud VMs — follows the
-`wgpu-py installation guide <https://wgpu-py.readthedocs.io/en/stable/start.html#install-with-pip>`_.
-
-Loading saved ``.npz`` files via :mod:`ebsdsim.io.load` needs NumPy (and the
-shared Lambert helpers in :mod:`ebsdsim.lambert`).
+The wheels carry the engine (a Zig and WGSL library, the same one the web app runs as
+WebAssembly) and `wgpu-native <https://github.com/gfx-rs/wgpu-native>`_, for Linux (x86-64,
+ARM64), macOS (ARM64, x86-64) and Windows (x86-64, ARM64).
 
 PyPI
 ----
@@ -23,8 +20,21 @@ PyPI
 
    pip install ebsdsim
 
-If ``import ebsdsim`` works but simulation fails with a GPU error, see
-`wgpu-py platform requirements <https://wgpu-py.readthedocs.io/en/stable/start.html#platform-requirements>`_.
+If ``import ebsdsim`` works but a simulation fails to find a GPU, check the GPU's driver
+(on Linux, a Vulkan driver such as Mesa's; ``vulkaninfo`` lists what Vulkan sees).
+
+The web app
+-----------
+
+.. code-block:: bash
+
+   ebsdsim            # or: python -m ebsdsim
+
+serves the web app on ``http://127.0.0.1:4190/`` and opens it: search the :doc:`crystal library <library>`
+or open a CIF, see the depth and energy of the backscattered electrons, simulate, look at the master on a
+globe or in the Lambert and stereographic projections, one energy bin (or atom site) at a time, and save the
+``.npz``. It runs in the browser (Chrome or Edge 137 or later, for WebGPU and WebAssembly JavaScript Promise
+Integration); nothing leaves the machine.
 
 From source
 -----------
@@ -33,7 +43,18 @@ From source
 
    git clone https://github.com/ZacharyVarley/ebsdsim.git
    cd ebsdsim
-   pip install -e ".[dev,docs]"
+   pip install -e ".[dev]"
 
+builds the engine for this machine: ``scripts/fetch_deps.py`` fetches Zig 0.16 (or set
+``$ZIG``) and wgpu-native, checksummed, into ``.deps/``. By hand:
+
+.. code-block:: bash
+
+   python scripts/fetch_deps.py
+   .deps/zig-0.16.0/zig build -Doptimize=ReleaseFast -Dwgpu=.deps/wgpu-native/<platform>
+   .deps/zig-0.16.0/zig build wasm              # the web app's engine
+   PYTHONPATH=python python -c "import ebsdsim; print(ebsdsim.Engine().adapter)"
+
+``EBSDSIM_LIB`` and ``EBSDSIM_WGPU`` name the engine library and wgpu-native explicitly.
 See `CONTRIBUTING.md <https://github.com/ZacharyVarley/ebsdsim/blob/main/CONTRIBUTING.md>`_
 on GitHub for development and releases.

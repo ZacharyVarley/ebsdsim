@@ -5,12 +5,91 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - unreleased
+
+A new engine, written in Zig and WGSL, with new physics. One engine serves the Python package and
+the web app. Scripts written for 0.2 still run, and the `.npz` format is unchanged.
+
+### Added
+
+- The backscattered electrons from the transport equation: how many, with how much energy, in which
+  direction and from which depth. It is solved directly on the GPU, from each atom's own potential,
+  with nothing fitted to measurements and without random numbers. `Engine.electrons()` returns all of it.
+- Two diffraction solvers. Folded waves, for short ways out of the crystal: the wave of one emitter
+  flies up through the lattice planes, for many exit directions at once. Tiles, for long ways out:
+  neighboring directions share one set of strong beams. `solver="auto"` picks one for every
+  energy bin. Directions that fail in a tile, which happens with heavy atoms, are noticed and solved again.
+- `level`: `"fast"`, `"standard"` (default), `"accurate"` or `"highest"`. The last solves every direction by itself with
+  all beams, in milliseconds instead of microseconds: for references.
+- `self_check`: the error of a pattern is measured on 512 directions after its first energy bin. When it is too large
+  the pattern is computed again, finer, and one that may still be wrong gives a warning.
+- `depth`: the electrons' way out starts at their last elastic collision (`"elastic"`, default) or at
+  the last one that shook the atom, counting the electrons that lost no energy after it (`"thermal_no_loss"`) or
+  all (`"thermal"`). The last two give a warning: they are not the usual choice.
+- `dmin`: chosen for each crystal and energy bin, or given by hand. 0.2's default of 0.05 nm is too coarse for most
+  crystals, and gives a warning. `bin_solvers` says what was used, and how many beams that made.
+- `escape_nm`: a mean way out given by hand. `band_gap_ev`: the band gap of an insulator.
+- A crystal library: 54,462 inorganic crystals of the Crystallography Open Database (77,940 entries) in
+  one plain `.npz` file. A crystal that was measured many times is one row, with its entries on demand. In the app the
+  columns of the list can be made wider or narrower. `ebsdsim.search()` finds them by words, elements, density, temperature, space group and more;
+  `master_pattern_from_cif` takes a COD number; `ebsdsim.library_cif()` gives an entry as a CIF.
+- The temperature of the Debye-Waller factors is read from a CIF. The app marks crystals whose factors
+  are not from room temperature, or were not measured.
+- `ebsdsim.search()` also gives the number of atom `sites`. Any number of them can be simulated.
+- `per_site`: the pattern of every atom site too.
+- The web app, served by the `ebsdsim` command (or `python -m ebsdsim`): search the library or open a
+  CIF, edit the cell and the sites, see the electrons, simulate, look at the master on a globe or in the
+  Lambert and stereographic projections (both hemispheres side by side, the whole sphere or the
+  fundamental sector alone; the globe with the crystal beside it in the same orientation), zoom, move and turn every
+  view with the mouse or two fingers, save the `.npz`, and open files from Python. It replaces
+  ebsdsim-web.
+- `ebsdsim.Engine`: the engine one step at a time.
+- `pip install -e .` builds the engine into `zig-out/`.
 
 ### Changed
 
-- Removed leftover Mozilla Public License headers from 14 LU-path WGSL
-  kernels. The package is MIT; those files never needed a separate license.
+- Master patterns differ from 0.2's, because both the electrons and the diffraction are computed in
+  another way.
+- The result holds the pattern of all sites together. Those of single sites are there only with
+  `per_site=True`: without it `MasterPattern.data` has one entry along its site axis. Large cells are computed
+  several times faster that way, and files and arrays are smaller.
+- The names `"Ni"`, `"GaN"` and `"Fe_gamma"` now stand for entries of the crystal library
+  (`ebsdsim.presets()`), so their cells and Debye-Waller factors differ slightly from 0.2's files.
+- NumPy is the only Python dependency. The package moved to `python/ebsdsim`; the engine's sources
+  are `src/` and `shaders/`.
+- Files stay in format 3, with the same arrays. Metadata keys of 0.2's solvers are kept and are
+  `null`. New keys: `engine`, `level`, `energy_model`, `depth`, `escape_nm`, `band_gap_ev`,
+  `bin_escape_nm`, `bin_solvers`, `crystal_reading`. An unknown `last_relative_change` is `null`, not
+  `Infinity`.
+
+### Fixed
+
+- An atom that a CIF puts at 0.333, 0.667 is on the threefold axis. It was counted three times.
+- `average_atomic_number` and `average_atomic_weight` in the metadata were divided by the number of
+  sites in the CIF as well as by the atoms in the cell. GaN's mean Z was 9.5 and is now 19.
+- The pattern of all sites together counted how many atoms a site has twice: in the site's own pattern
+  and in its weight. A site's own pattern is now that of one of its atoms (Z² included), and the
+  weights carry the number of atoms. Crystals with several sites change; those with one site do not.
+
+- Pixels at the edge of the fundamental sector were mixed with empty ones when a pattern was unfolded, and came out too
+  dark in crystals whose sector does not end on the pixel grid (trigonal, hexagonal and some others). Every direction
+  that was computed is now shown with its own value, and symmetric pixels are equal. Old files gain from it too.
+
+### Deprecated
+
+- Options of 0.2 without a counterpart are accepted and ignored, with one
+  `ebsdsim.LegacyOptionWarning` that names them: `rank`, `omega_deg`, `chunk_size`,
+  `exact_slow_cpu`, `mc_backend`, `n_trajectories`, `mc_auto_stop`, `mc_relative_tol`,
+  `mc_min_trajectories`, `mc_max_trajectories`, `bethe_c_strong`, `bethe_c_weak`, `bethe_c_cutoff`,
+  `dbdiff_sg_cutoff`, and the `solver` names `"galerkin"`, `"smith"`, `"lu_smith"` and
+  `"smith_iterative"`.
+
+### Removed
+
+- The Galerkin and Smith solvers, the exact CPU solver, the Monte Carlo simulation of the electrons
+  and the neural network fitted to it.
+- The dependency on wgpu-py, and the Python simulation modules (`ebsdsim.crystal`, `ebsdsim.energy`,
+  `ebsdsim.engine` as a package, `ebsdsim.gpu`).
 
 ## [0.2.4] - 2026-08-12
 

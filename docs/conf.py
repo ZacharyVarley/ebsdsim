@@ -5,7 +5,9 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(".."))
+# the package from the checkout (python/ebsdsim): importing it needs NumPy only; the engine's
+# library is loaded when a simulation first runs, so the docs build without Zig or a GPU
+sys.path.insert(0, os.path.abspath(os.path.join("..", "python")))
 
 project = "ebsdsim"
 copyright = "2026, Zachary Varley"
@@ -41,7 +43,6 @@ autodoc_default_options = {
     "class-doc-from": "class",
 }
 autodoc_typehints = "description"
-autodoc_mock_imports = ["wgpu"]
 
 napoleon_google_docstring = False
 napoleon_numpy_docstring = True
