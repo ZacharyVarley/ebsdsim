@@ -19,6 +19,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
+
 from same_crystal import named, reduced, same_crystal, sources, typical
 
 ROOT = Path(__file__).resolve().parent.parent
