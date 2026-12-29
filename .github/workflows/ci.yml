@@ -1,72 +1,31 @@
-name: CI
+name: ci
+
+# Light checks on every push and pull request that touches code. Linux (no GPU): the native
+# library, the wasm, the host-side unit tests and the site build, the app's JS parses, the Python
+# tests that need no GPU, and the Linux wheel installs, loads its libraries and serves the web
+# app. macOS M1 (Metal): every shader, the Python tests and the example notebooks on a GPU from
+# the installed wheel, and the built web app end to end in headless Chrome (WebGPU).
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]  # not tags: release.yml runs the tests for a version tag
+    paths-ignore: ["**.md", "LICENSE", "docs/**", ".readthedocs.yaml"]
   pull_request:
-    branches: [main]
+    paths-ignore: ["**.md", "LICENSE", "docs/**", ".readthedocs.yaml"]
   workflow_dispatch:
-    inputs:
-      jobs:
-        description: "Which jobs to run"
-        type: choice
-        default: all
-        options: [all, gpu-only, cpu-only]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test-cpu:
-    if: >-
-      github.event_name != 'workflow_dispatch'
-      || contains(fromJSON('["all", "cpu-only"]'), inputs.jobs)
-    name: CPU tests (${{ matrix.os }}, py${{ matrix.python-version }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.11", "3.12"]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install package
-        run: pip install -e ".[dev]"
-
-      - name: Run CPU tests
-        run: pytest -m "not slow and not gpu" -q
-
-      - name: Ruff
-        run: ruff check ebsdsim tests scripts
-
-      - name: Import lint
-        run: lint-imports
-
-  test-gpu:
-    name: GPU tests (macos, Metal)
-    if: >-
-      github.event_name != 'workflow_dispatch'
-      || contains(fromJSON('["all", "gpu-only"]'), inputs.jobs)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install package
-        run: pip install -e ".[dev]"
-
-      - name: Run GPU tests
-        run: pytest -m gpu -q --timeout=900 --timeout-method=thread -v
-
   build:
-    name: Build wheel
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WGPU: .deps/wgpu-native/manylinux_2_28_x86_64
+      ZIG: zig
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -74,26 +33,86 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build sdist and wheel
-        run: |
-          pip install build
-          python -m build
-
-      - name: Install wheel and smoke test
-        run: |
-          pip install dist/ebsdsim-*.whl
-          python -c "import ebsdsim as es; print(es.__version__)"
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: dist
-          path: dist/
+          node-version: "22"
 
-  docs:
-    name: Build documentation
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all'
-    runs-on: ubuntu-latest
+      # Zig from the community mirrors (ziglang.org throttles CI downloads), signature-checked and
+      # cached by the action; the same pinned version as scripts/fetch_deps.py.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Cache wgpu-native
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: wgpu-${{ hashFiles('scripts/wgpu_native.sha256') }}
+
+      - name: Fetch wgpu-native (checksummed)
+        run: python scripts/fetch_deps.py --no-zig
+
+      - name: Native library
+        run: $ZIG build -Doptimize=ReleaseFast -Dwgpu=$WGPU
+
+      - name: Wasm
+        run: $ZIG build wasm -Dwgpu=$WGPU
+
+      - name: Host unit tests
+        run: $ZIG build test -Dwgpu=$WGPU
+
+      - name: App JS parses
+        run: |
+          # as modules (node --check on a .js file outside a "type": "module" package parses it as a script)
+          tmp=$(mktemp -d)
+          for f in web/app/js/*.js web/ebsdsim.js; do
+            cp "$f" "$tmp/$(basename "${f%.js}").mjs"
+            node --check "$tmp/$(basename "${f%.js}").mjs"
+          done
+          node --check tests/test_web.mjs
+
+      - name: Lint
+        run: |
+          pip install --quiet ruff
+          ruff check python tests scripts
+
+      - name: Python tests that need no GPU
+        run: |
+          pip install --quiet numpy pytest
+          PYTHONPATH=python pytest -q -m "not gpu" tests
+
+      - name: Site
+        run: node scripts/build_web.mjs
+
+      - name: Wheels (Linux x64; macOS ARM for the GPU job)
+        run: python scripts/build_wheels.py manylinux_2_28_x86_64 macosx_11_0_arm64
+
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet dist/*manylinux*.whl
+          cd /tmp
+          /tmp/venv/bin/python -c "import ebsdsim._native as n; n.load(); import ebsdsim; print('ebsdsim', ebsdsim.__version__, 'libraries load')"
+          /tmp/venv/bin/ebsdsim --help
+
+      - name: App launcher serves the web app (installed wheel)
+        run: cd /tmp && /tmp/venv/bin/python "$GITHUB_WORKSPACE/tests/test_app.py"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: |
+            dist/*.whl
+            dist/web
+          retention-days: 7
+
+  # The engine on a real GPU: Apple M1 (Metal), from the cross-built wheel.
+  gpu-macos:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -101,8 +120,38 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install package and docs dependencies
-        run: pip install -e ".[docs]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
-      - name: Build Sphinx HTML
-        run: python -m sphinx -W -b html docs docs/_build/html
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: dist
+
+      - name: Install the macOS wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet dist/*macosx*arm64.whl pytest
+
+      - name: Every shader builds on this GPU (the compiler's message for any that fails)
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests"
+          cp tests/*.py "$RUNNER_TEMP/tests/"
+          cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" check_shaders.py
+
+      - name: Python tests on the GPU (a copy outside the checkout, so they import the wheel)
+        run: cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" -m pytest -q -p no:cacheprovider test_api.py test_simulate.py test_physics.py
+
+      - name: App launcher
+        run: cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" test_app.py
+
+      - name: Example notebooks (executed on the installed wheel)
+        run: |
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet nbconvert ipykernel matplotlib
+          mkdir -p "$RUNNER_TEMP/examples" && cp examples/*.ipynb "$RUNNER_TEMP/examples/"
+          cd "$RUNNER_TEMP/examples"
+          "$RUNNER_TEMP/venv/bin/python" -m jupyter nbconvert --to html --execute --ExecutePreprocessor.timeout=1200 *.ipynb
+
+      - name: Web app in headless Chrome (WebGPU)
+        run: node tests/test_web.mjs --dir dist/web

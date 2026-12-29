@@ -1,18 +1,34 @@
-name: Release
+name: release
+
+# A version tag (v0.3.0) releases: all six wheels and the static site are built on Linux (Zig
+# cross-compiles every platform), the wheels are installed and tested on Linux, Windows and macOS
+# (M1: every shader, the Python tests, the example notebooks and the web app on a GPU), then
+# published to PyPI (trusted publishing, no token), attached with the site and the executed
+# notebooks to a GitHub Release, and deployed to GitHub Pages (the app at
+# zacharyvarley.github.io/ebsdsim/, with the pipelines the M1's browser run compiled as its
+# first-visit warm-up). Run by hand (workflow_dispatch) it builds and tests only.
+#
+# Before the first release: on PyPI, the trusted publisher for this repository names workflow
+# "release.yml" and environment "pypi"; in the repository settings, create the environment
+# "pypi", set Pages' source to GitHub Actions and let tags v* deploy to the environment
+# "github-pages". The tag must equal __version__ in python/ebsdsim/_version.py (and
+# src/engine.zig's version).
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   build:
-    name: Build distributions
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ZIG: zig
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -20,39 +36,142 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify tag matches ebsdsim._version
-        run: |
-          VERSION=$(python -c "import ast; from pathlib import Path; tree=ast.parse(Path('ebsdsim/_version.py').read_text());
-          print(next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if getattr(t,'id',None)=='__version__'))")
-          TAG="${GITHUB_REF#refs/tags/v}"
-          if [ "$TAG" != "$VERSION" ]; then
-            echo "Tag v$TAG does not match ebsdsim._version $VERSION"
-            exit 1
-          fi
-
-      - name: Build sdist and wheel
-        run: |
-          pip install build twine
-          python -m build
-
-      - name: Check distributions
-        run: twine check dist/*
-
-      - name: Smoke-test wheel
-        run: |
-          pip install dist/ebsdsim-*.whl
-          python -c "import ebsdsim as es; print(es.__version__)"
-          python -c "from importlib.resources import files; p=files('ebsdsim').joinpath('data/lightweight_hist_surrogate.npz'); assert p.is_file(), p"
-
-      - name: Upload distributions
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: dist
-          path: dist/
+          node-version: "22"
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+
+      - name: Cache wgpu-native
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: wgpu-all-${{ hashFiles('scripts/wgpu_native.sha256') }}
+
+      - name: Fetch wgpu-native for every platform (checksummed)
+        run: python scripts/fetch_deps.py --no-zig --all
+
+      - name: The tag is the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(python -c "import sys; sys.path.insert(0, 'scripts'); import build_wheels; print(build_wheels.VERSION)")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package version $v"; exit 1; }
+
+      - name: Host unit tests
+        run: $ZIG build test -Dwgpu=.deps/wgpu-native/manylinux_2_28_x86_64
+
+      - name: Wasm and site
+        run: |
+          $ZIG build wasm -Dwgpu=.deps/wgpu-native/manylinux_2_28_x86_64
+          node scripts/build_web.mjs
+
+      - name: Wheels (all six platforms)
+        timeout-minutes: 30
+        run: python scripts/build_wheels.py
+
+      - name: Arrange the artifacts
+        run: |
+          mkdir -p out/wheels
+          mv dist/*.whl out/wheels/
+          v=$(python -c "import sys; sys.path.insert(0, 'scripts'); import build_wheels; print(build_wheels.VERSION)")
+          (cd dist/web && zip -qr "$GITHUB_WORKSPACE/out/ebsdsim-web-$v.zip" .)
+          cp -r dist/web out/web
+          ls -la out out/wheels
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+          retention-days: 14
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+
+      - name: Install the wheel for this platform
+        shell: bash
+        run: |
+          python -m venv venv
+          if [ -d venv/Scripts ]; then PY=venv/Scripts/python.exe; else PY=venv/bin/python; fi  # Windows | POSIX
+          echo "PY=$PWD/$PY" >> "$GITHUB_ENV"
+          # dependencies from PyPI first, then ebsdsim from this build only
+          $PY -m pip install --quiet numpy pytest
+          $PY -m pip install --quiet --no-index --find-links out/wheels ebsdsim
+          cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$PY" -c "import ebsdsim._native as n; n.load(); import ebsdsim; print('ebsdsim', ebsdsim.__version__)"
+
+      - name: Python tests (a copy outside the checkout, so they import the wheel; on a GPU on macOS only)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tests" && cp tests/*.py "$RUNNER_TEMP/tests/"
+          cd "$RUNNER_TEMP/tests"
+          if [ "$RUNNER_OS" = macOS ]; then only=(); else only=(-m "not gpu"); fi
+          "$PY" -m pytest -q -p no:cacheprovider "${only[@]}" test_api.py test_simulate.py test_physics.py
+
+      - name: App launcher
+        shell: bash
+        run: cd "$RUNNER_TEMP/tests" && "$PY" test_app.py
+
+      - name: Every shader builds on this GPU
+        if: matrix.os == 'macos-15'
+        shell: bash
+        run: cd "$RUNNER_TEMP/tests" && "$PY" check_shaders.py
+
+      - name: Web app in headless Chrome (WebGPU), recording the pipelines it compiles
+        if: matrix.os == 'macos-15'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pipelines"
+          node tests/test_web.mjs --dir out/web --save-pipelines "$RUNNER_TEMP/pipelines/pipelines.json"
+
+      - name: Example notebooks (executed on the installed wheel)
+        if: matrix.os == 'macos-15'
+        shell: bash
+        run: |
+          "$PY" -m pip install --quiet nbconvert ipykernel matplotlib
+          mkdir -p "$RUNNER_TEMP/examples" && cp examples/*.ipynb "$RUNNER_TEMP/examples/"
+          cd "$RUNNER_TEMP/examples"
+          "$PY" -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1200 *.ipynb
+          "$PY" -m jupyter nbconvert --to html *.ipynb
+          rm -rf _mp_out
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: examples
+          path: ${{ runner.temp }}/examples
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: pipelines
+          path: ${{ runner.temp }}/pipelines
 
   pypi:
-    name: Publish to PyPI
-    needs: build
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -60,30 +179,79 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: Download distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: dist
-          path: dist/
+          name: release
+          path: out
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: out/wheels
+
+  pages:
+    # the app at zacharyvarley.github.io/ebsdsim/ (one-time: Settings → Pages → Source: GitHub Actions)
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pipelines
+          path: pipelines
+
+      - name: Assemble the site
+        run: |
+          mkdir -p site
+          cp -r out/web/. site/
+          cp pipelines/pipelines.json site/ebsdsim/  # the first-visit warm-up (web/ebsdsim.js)
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
   github-release:
-    name: GitHub release assets
-    needs: build
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download distributions
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: dist
-          path: dist/
+          name: release
+          path: out
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/*
-          generate_release_notes: true
+          name: examples
+          path: examples-run
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the notes: CHANGELOG.md's section for this version, from its heading (## [X.Y.Z] - …) to the next
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## / { h = $2; gsub(/[][]/, "", h); on = (h == v); next } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}"; exit 1; }
+          (cd examples-run && zip -q "../ebsdsim-examples-$GITHUB_REF_NAME.zip" *.html *.ipynb)
+          gh release create "$GITHUB_REF_NAME" out/wheels/*.whl out/ebsdsim-web-*.zip "ebsdsim-examples-$GITHUB_REF_NAME.zip" --repo "$GITHUB_REPOSITORY" --title "ebsdsim $GITHUB_REF_NAME" --notes-file notes.md
