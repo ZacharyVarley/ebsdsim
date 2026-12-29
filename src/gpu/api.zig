@@ -45,5 +45,10 @@ pub const Limits = extern struct {
     subgroup_control: u32 = 0,
 };
 
+/// The most threads of a group under Metal. An Apple GPU divides its registers among a group's threads: a kernel that
+/// needs many can run with fewer than the 1024 its limits name (384 at least). wgpu does not check that, and a
+/// group that is too large does no work, without an error. (web/ebsdsim.js has the same number.)
+pub const METAL_THREADS = 256;
+
 /// GPU time of one pipeline, summed over its dispatches (profiling).
 pub const ProfEntry = struct { pipe: u32, count: u32, ns: f64 };

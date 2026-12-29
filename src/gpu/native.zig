@@ -229,6 +229,7 @@ pub const Device = struct {
         }) catch self.info_buf[0..0];
         self.info_len = txt.len;
         const sg = [2]u32{ ainfo.subgroupMinSize, ainfo.subgroupMaxSize };
+        const metal = ainfo.backendType == c.WGPUBackendType_Metal;
         self.p.AdapterInfoFreeMembers.?(ainfo);
 
         // device: ask for everything the adapter offers (as the browser app does for the
@@ -302,7 +303,7 @@ pub const Device = struct {
             .has_f16 = @intFromBool(has_f16),
             // naga compiles dot4U8Packed (checked against wgpu-native 29)
             .packed_dot = 1,
-            .max_invocations = dlim.maxComputeInvocationsPerWorkgroup,
+            .max_invocations = if (metal) @min(dlim.maxComputeInvocationsPerWorkgroup, api.METAL_THREADS) else dlim.maxComputeInvocationsPerWorkgroup,
             .subgroups = @intFromBool(has_sg),
             .subgroup_min = sg[0],
             .subgroup_max = sg[1],

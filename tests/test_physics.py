@@ -143,7 +143,7 @@ def test_solvers_agree(eng):
 
 # threads and bytes of a workgroup, and subgroups: the RTX 5070 in a browser (half of what it has natively),
 # many laptops, and the least that WebGPU guarantees
-@pytest.mark.parametrize("card", [(1024, 32768, 1), (1024, 16384, 1), (256, 16384, 0)], ids=str)
+@pytest.mark.parametrize("card", [(1024, 32768, 1), (256, 32768, 1), (1024, 16384, 1), (256, 16384, 0)], ids=str)
 def test_smaller_graphics_cards(eng, card):
     """The same light when the engine is held to less memory. (CoGd3Ni: its waves need a grid of 256 x 40.)"""
     from ebsdsim import api
@@ -159,6 +159,7 @@ def test_smaller_graphics_cards(eng, card):
                     e.configure(**{**api._DEFAULTS, "solver": solver})
                     x.append(e.light(18.0, nm, d).sum(1).astype(float))
                 a, b = x
+                assert a.min() > 0 and b.min() > 0
                 assert np.sqrt(((a - b) ** 2).mean()) < 0.03 * a.std(), (cod, nm, solver)
 
 
@@ -363,6 +364,27 @@ def test_which_bins_are_solved(eng):
 def e_n(a, b):
     """The rms difference of two patterns over their contrast."""
     return np.sqrt(max(0.0, 2 - 2 * np.corrcoef(a, b)[0, 1]))
+
+
+def test_a_card_that_drops_work(eng):
+    """Apple GPUs do not run a kernel with more threads than its registers allow, and say nothing: the light is zero.
+    The engine notices, also where another solver gives a part of the light, and goes on with small kernels."""
+    d = _directions(200)
+    for name, nm in (("Ni", 10.0), ("GaN", 6.0)):  # tiles alone, and with folded waves near the surface
+        want = fresh(eng, name, solver="tiles").light(20.0, nm, d).sum(1)
+        with Engine() as faulty:
+            faulty._lib.es_limit(faulty._e, 1024, 32768, 2)
+            got = fresh(faulty, name, solver="tiles").light(20.0, nm, d).sum(1)
+        assert got.min() > 0 and np.sqrt(((got - want) ** 2).mean()) < 0.03 * want.std()
+    pattern, seen = {}, []
+    for bad in (1, 2):
+        with Engine() as e:
+            e._lib.es_limit(e._e, 1024, 32768, bad)
+            s = fresh(e, "GaN", halfw=40, marginal_coverage=0.5).simulate(progress=seen.append if bad == 2 else None)
+            assert s["failed"] == 0 and s["error"] < 0.2
+            pattern[bad] = e.sheets(raw=True).astype(float).ravel()
+    assert e_n(pattern[1], pattern[2]) < 0.03
+    assert sum("without light" in x.get("text", "") for x in seen) == 1
 
 
 def test_highest_level(eng):

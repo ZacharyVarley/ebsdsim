@@ -246,7 +246,8 @@ function gpuImports(state) {
       v.setUint32(28, L.minStorageBufferOffsetAlignment, true);
       v.setUint32(32, device.features.has("shader-f16") ? 1 : 0, true);
       v.setUint32(36, navigator.gpu?.wgslLanguageFeatures?.has?.("packed_4x8_integer_dot_product") ? 1 : 0, true);
-      v.setUint32(40, L.maxComputeInvocationsPerWorkgroup, true);
+      // (Apple GPUs cannot run every kernel with as many threads as they name: src/gpu/api.zig METAL_THREADS)
+      v.setUint32(40, Math.min(L.maxComputeInvocationsPerWorkgroup, /apple|metal/i.test(`${state.adapterInfo.vendor} ${state.adapterInfo.architecture}`) ? 256 : Infinity), true);
       v.setUint32(44, device.features.has("subgroups") ? 1 : 0, true);
       v.setUint32(48, state.subgroup[0], true);
       v.setUint32(52, state.subgroup[1], true);

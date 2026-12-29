@@ -445,11 +445,12 @@ fn example(name: [*]u8, cap: usize, is: []const u8, text: anyerror![]u8) ![]u8 {
 }
 
 /// Hold the engine to a smaller graphics card, for tests: threads and bytes of a workgroup, and
-/// whether to use subgroups. Before anything is computed.
+/// whether to use subgroups (2: yes, and the large kernels of tiles do no work). Before anything is computed.
 export fn es_limit(e: *Engine, threads: u32, bytes: u32, subgroups: u32) void {
     e.g.lim.max_invocations = @min(e.g.lim.max_invocations, threads);
     e.g.lim.max_workgroup_storage = @min(e.g.lim.max_workgroup_storage, bytes);
     if (subgroups == 0) e.g.sg = 0;
+    e.g.faulty = subgroups == 2;
 }
 
 /// Whether the light of all atoms together comes from a matrix (src/tiles.zig), for tests: 0 never, 1 where it is less

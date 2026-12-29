@@ -9,5 +9,7 @@ struct Par { n: u32, factor: f32 }
 @compute @workgroup_size(128)
 fn join(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
     let e = (wg.x + wg.y * 65535u) * 128u + t;
-    if (e < P.n) { out[e] = select(two[e] - two[P.n + e] + P.factor * top[e], -1.0, two[e] < 0.0); }
+    if (e >= P.n) { return; }
+    // (a part without any light was not computed: then there is none at all, which is noticed)
+    out[e] = select(select(two[e] - two[P.n + e] + P.factor * top[e], 0.0, two[e] == 0.0 || top[e] == 0.0), -1.0, two[e] < 0.0);
 }

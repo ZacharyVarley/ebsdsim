@@ -78,9 +78,10 @@ pub const Gpu = struct {
     open: bool = false,
     /// threads of a subgroup when the kernels that need them can run, else 0 (`subgroup` finds out)
     sg: ?u32 = null,
-    /// a kernel asks for that size itself, or every subgroup here has it; otherwise each such
-    /// kernel must check the size it gets
-    sg_sure: bool = false,
+    /// only the smallest kernels from here on (`retreat`)
+    small: bool = false,
+    /// for tests: a graphics card on which the large kernels of tiles do no work and report no error
+    faulty: bool = false,
     /// about how much work to hand over at once, in ms of an RTX 5070
     piece: f64 = 50,
     /// for reads that only tell when work is done
@@ -128,7 +129,6 @@ pub const Gpu = struct {
         const lim = &self.lim;
         if (lim.subgroups == 0) return 0;
         const fixed = lim.subgroup_min == lim.subgroup_max and lim.subgroup_min > 0;
-        self.sg_sure = fixed or lim.subgroup_control != 0;
         const n: u32 = @min(lim.max_invocations, 512);
         const code = std.fmt.allocPrint(self.gpa, "{s}{s}\n@compute @workgroup_size({d}) {s}\nfn probe(@builtin(local_invocation_index) t: u32, @builtin(subgroup_size) n: u32, @builtin(subgroup_invocation_id) s: u32) {{ check(t, n, s); }}\n", .{ self.enableSubgroups(), @import("shaders").probe, n, self.subgroupAttribute(if (fixed) lim.subgroup_min else 32) }) catch return 0;
         defer self.gpa.free(code);
@@ -145,6 +145,19 @@ pub const Gpu = struct {
         for (got[0..n]) |x| if (x != got[0]) return 0;
         self.sg = got[0];
         return got[0];
+    }
+
+    /// Go on with kernels for WebGPU's guaranteed minimum: 256 threads, 16 KB, no subgroups. For a graphics card that
+    /// did not do its work with larger ones. False when they are in use already.
+    pub fn retreat(self: *Gpu) bool {
+        if (self.small) return false;
+        self.small = true;
+        self.lim.max_invocations = @min(self.lim.max_invocations, 256);
+        self.lim.max_workgroup_storage = @min(self.lim.max_workgroup_storage, 16384);
+        self.sg = 0;
+        // (some names stand for a kernel of another size now)
+        self.pipes.clearRetainingCapacity();
+        return true;
     }
 
     /// What a kernel with subgroups begins with, and the attribute of one that needs `n` threads in each.
@@ -369,6 +382,10 @@ pub const Gpu = struct {
         if (x > MAX_GROUPS or y > MAX_GROUPS or z > MAX_GROUPS) {
             if (self.oversize == null) self.oversize = .{ .pipe = pipe, .n = .{ x, y, z } };
             return;
+        }
+        if (self.faulty and !self.small) {
+            var all = self.pipes.iterator();
+            while (all.next()) |k| if (k.value_ptr.* == pipe and std.mem.startsWith(u8, k.key_ptr.*, "tiles/solve")) return;
         }
         self.dev.dispatch(pipe, x, y, z, binds);
         self.open = true;

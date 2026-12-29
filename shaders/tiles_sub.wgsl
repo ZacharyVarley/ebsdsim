@@ -104,7 +104,7 @@ fn gather(o: u32, first: f32, down: f32, l: u32) {
 var<private> small: array<vec2<f32>, (NF2 + SG - 1u) / SG>;
 
 @compute @workgroup_size(PX * SG)
-fn solve(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+fn solve(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32, @builtin(subgroup_size) size: u32) {
     let g = t / SG;
     let l = t % SG;
     let job_ = (P.first + wg.x) * JOB;
@@ -241,7 +241,10 @@ fn solve(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) 
     }
     workgroupBarrier();
     storageBarrier();
-    if (marked) { for (var i = 0u; i < P.sites; i++) { out[to + i] = -1.0; } }
+    // (some graphics cards choose the subgroups' size for each kernel. With another one than this is written for there is no
+    // light at all, which is noticed: gpu.zig `retreat`)
+    let other = size != SG && g < count;
+    if (marked || other) { for (var i = 0u; i < P.sites; i++) { out[to + i] = select(-1.0, 0.0, other); } }
     if (t == 0u) { atomicStore(&lock[slot], 0u); }
 }
 fn weight_of(part: u32, e: u32) -> vec2<f32> { let i = mine + 2u * (part * NF2 + e); return bitcast<vec2<f32>>(vec2<u32>(store[i], store[i + 1u])); }

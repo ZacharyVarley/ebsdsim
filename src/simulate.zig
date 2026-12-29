@@ -696,7 +696,7 @@ pub fn step(e: *Engine) !bool {
     defer if (!kept) now.deinit();
     r.crystal.tell = .{ .sink = &e.events, .bin = bi, .bins = r.bins.len };
     defer r.crystal.tell = null;
-    const how = try r.crystal.run(&e.g, &now, &r.crystal.layout, all, r.dir, r.out);
+    var how = try r.crystal.run(&e.g, &now, &r.crystal.layout, all, r.dir, r.out);
     const own = try gpa.alloc(f32, n_k * ns);
     errdefer gpa.free(own);
     e.g.read(r.out, 0, std.mem.sliceAsBytes(own));
@@ -708,6 +708,13 @@ pub fn step(e: *Engine) !bool {
     r.look(e, if (bi == 0 and e.g.pipes.count() > known) AHEAD else 1) catch {};
     try e.g.wait();
     if (e.cancel.get()) return error.Cancelled;
+    const none = diffract.dark(own, ns);
+    if (none > 0 and e.g.retreat()) {
+        e.events.log("simulation: the graphics card left {d} of {d} directions without light and did not say so. Computed again, with small kernels", .{ none, n_k });
+        if (r.ways) |*x| x.deinit();
+        r.ways = null;
+        how = try r.crystal.over(&e.g, &now, &r.crystal.layout, all, r.dir, r.out, own);
+    }
 
     const twice = try r.crystal.again(&e.g, &now, all, own);
     if (e.cancel.get()) return error.Cancelled;

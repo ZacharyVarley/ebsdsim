@@ -214,6 +214,7 @@ const Sample = struct {
         const own = try self.a.alloc(f32, n * ns);
         e.g.read(out, 0, std.mem.sliceAsBytes(own));
         try e.g.wait();
+        if (diffract.dark(own, ns) > 0 and e.g.retreat()) _ = try self.x.over(&e.g, r, &layout, d, dir, out, own);
         _ = try self.x.again(&e.g, r, d, own);
         const y = try self.a.alloc(f64, self.picks.len);
         for (y, mine) |*o, k| {

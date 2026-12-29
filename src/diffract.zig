@@ -141,6 +141,22 @@ pub const Ready = struct {
     }
 };
 
+/// Directions without any light. There are none: some always comes out. A graphics card that drops work leaves them so,
+/// and not all say that they did.
+pub fn dark(own: []const f32, sites: usize) usize {
+    var n: usize = 0;
+    var k: usize = 0;
+    while (k < own.len) : (k += sites) {
+        for (own[k..][0..sites]) |v| {
+            if (v != 0) break;
+        } else n += 1;
+    }
+    return n;
+}
+test "directions without light" {
+    try std.testing.expectEqual(1, dark(&.{ 0, 1, 0, 0, std.math.nan(f32), 0, -1, 0 }, 2));
+}
+
 /// A crystal ready for both solvers.
 pub const Crystal = struct {
     gpa: std.mem.Allocator,
@@ -187,8 +203,17 @@ pub const Crystal = struct {
         var rep = try self.run(g, &r, &self.layout, d, dir, out);
         g.read(out, 0, std.mem.sliceAsBytes(own));
         try g.wait();
+        if (dark(own, self.lat.sites) > 0 and g.retreat()) rep = try self.over(g, &r, &self.layout, d, dir, out, own);
         rep.again = try self.again(g, &r, d, own);
         return rep;
+    }
+
+    /// `run` once more, with small kernels: with larger ones the graphics card left directions without any light.
+    pub fn over(self: *Crystal, g: *Gpu, r: *const Ready, layout: *?tiles.Layout, d: Directions, dir: Buf, out: Buf, own: []f32) !Report {
+        const rep = try self.run(g, r, layout, d, dir, out);
+        g.read(out, 0, std.mem.sliceAsBytes(own));
+        try g.wait();
+        return if (dark(own, self.lat.sites) > 0) error.NoLight else rep;
     }
 
     /// All that `light` computes itself, before the graphics card's part (`run`). One energy bin's
