@@ -7,14 +7,17 @@ build/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.import_linter_cache/
 *.npz
-!ebsdsim/data/lightweight_hist_surrogate.npz
-!ebsdsim/crystal/reader/_settings.npz
-!ebsdsim/crystal/reader/_descent.npz
+!/data/crystals.npz
+
+# the engine's build: Zig's caches and output, the fetched toolchain and wgpu-native
+.zig-cache/
+zig-out/
+.deps/
+python/ebsdsim/_lib/
+python/ebsdsim/web/
 
 /ebsdsimgui/
-/ebsdsim-web/
 /output/
 /scratch/
 
