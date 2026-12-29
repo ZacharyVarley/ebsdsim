@@ -126,7 +126,7 @@ jobs:
       - name: Python tests (a copy outside the checkout, so they import the wheel; on a GPU on macOS only)
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/tests" && cp tests/*.py "$RUNNER_TEMP/tests/"
+          mkdir -p "$RUNNER_TEMP/tests" && cp tests/*.py tests/exact.json "$RUNNER_TEMP/tests/"
           cd "$RUNNER_TEMP/tests"
           if [ "$RUNNER_OS" = macOS ]; then only=(); else only=(-m "not gpu"); fi
           "$PY" -m pytest -q -p no:cacheprovider "${only[@]}" test_api.py test_simulate.py test_physics.py

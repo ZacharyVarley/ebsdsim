@@ -137,7 +137,7 @@ jobs:
       - name: Every shader builds on this GPU (the compiler's message for any that fails)
         run: |
           mkdir -p "$RUNNER_TEMP/tests"
-          cp tests/*.py "$RUNNER_TEMP/tests/"
+          cp tests/*.py tests/exact.json "$RUNNER_TEMP/tests/"
           cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" check_shaders.py
 
       - name: Python tests on the GPU (a copy outside the checkout, so they import the wheel)
