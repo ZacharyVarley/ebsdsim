@@ -375,6 +375,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .cite { inset: auto 14px 42px auto; margin: 0; width: min(500px, calc(100vw - 28px)); padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: var(--rad); background: var(--panel); color: var(--text); }
 .cite h3 { margin: 0 0 8px; }
 .cite p { margin: 0 0 12px; user-select: text; overflow-wrap: anywhere; }
+.cite .cod { color: var(--muted); }
 .cite a { color: var(--accent); }
 .cite div { display: flex; gap: 8px; }
 .console-log { display: none; height: 260px; flex-direction: column; border-bottom: 1px solid var(--line); }

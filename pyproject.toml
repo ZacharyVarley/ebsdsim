@@ -4,8 +4,8 @@ dynamic = ["version"]  # python/ebsdsim/_version.py (src/engine.zig's version mu
 description = "GPU-accelerated dynamical EBSD master-pattern simulation (Zig + WGSL on WebGPU), with its web app."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE", "scripts/licenses/wgpu-native-LICENSE.MIT"]
+license = "MIT AND CC0-1.0"  # the code, and the crystal library (data/COD-NOTICE.txt)
+license-files = ["LICENSE", "data/COD-NOTICE.txt", "data/CC0-1.0.txt", "scripts/licenses/wgpu-native-LICENSE.MIT"]
 authors = [{ name = "Zachary Varley", email = "zacharytvarley@gmail.com" }]
 keywords = [
   "EBSD",

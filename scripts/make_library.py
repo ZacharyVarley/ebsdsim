@@ -214,6 +214,7 @@ def main():
         about=text([
             f"{len(cod)} entries of the Crystallography Open Database (inorganics), made by ebsdsim's scripts/make_library.py",
             f"from {args.zip.name}, sha256 {hashlib.sha256(args.zip.read_bytes()).hexdigest()}",
+            "the data of the COD are in the public domain, CC0 1.0 (COD-NOTICE.txt): https://www.crystallography.net/cod/<cod_id>.html names an entry's authors",
             "cell: a, b, c in angstrom, alpha, beta, gamma in degrees. xyz: fractions of the cell. b_iso: square angstrom, 0 where not given. density: g/cm3",
             "same_as: the entries of one crystal, measured again or by others, share the COD number of the one that stands for it",
             "atoms of crystal i: atom_start[i] to atom_start[i + 1]. Its symmetry: setting_operations[setting[i]]",

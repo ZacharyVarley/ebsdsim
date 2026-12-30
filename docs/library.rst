@@ -139,3 +139,13 @@ of the inorganic COD entries. The SHA-256 checksum of the source is
 - Atoms within 0.002 of a symmetry element are moved onto it, because the source rounds 1/3 to 0.333.
 - 24 entries are removed: two without usable atoms, and 22 whose symmetry operations do not match their
   space group.
+
+License and citation
+--------------------
+
+The COD dedicates its data to the public domain under
+`CC0 1.0 <https://creativecommons.org/publicdomain/zero/1.0/>`_ and asks users to acknowledge the original authors
+of the structures. The COD page of an entry names its authors and publication. References for the COD:
+
+- S. Gražulis et al., J. Appl. Cryst. 42, 2009, 726, https://doi.org/10.1107/S0021889809016690
+- S. Gražulis et al., Nucleic Acids Res. 40, 2012, D420, https://doi.org/10.1093/nar/gkr900

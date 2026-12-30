@@ -147,4 +147,6 @@ See [CITATION.cff](CITATION.cff) for a machine-readable form.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+The code is available under the MIT license, see [LICENSE](LICENSE). The crystal library contains data from
+the [Crystallography Open Database](https://www.crystallography.net/cod/), which are in the public domain
+([CC0 1.0](data/CC0-1.0.txt)). See [data/COD-NOTICE.txt](data/COD-NOTICE.txt) for the source and references.
