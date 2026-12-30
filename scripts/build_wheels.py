@@ -16,6 +16,7 @@ import base64
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -48,6 +49,20 @@ TARGETS = {
     "macosx_11_0_arm64": ("aarch64-macos.11.0", "lib/libebsdsim.dylib", "libwgpu_native.dylib"),
 }
 assert set(TARGETS) == set(WGPU_ASSETS)
+
+
+def system_wgpu():
+    """Where an installed wgpu-native is, for packagers: $EBSDSIM_SYSTEM_WGPU, a directory with include/webgpu.h, or 1 for this
+    Python's environment (conda). The wheel then has no wgpu-native: the package finds the installed one. None: the
+    pinned release is fetched and goes into the wheel."""
+    v = os.environ.get("EBSDSIM_SYSTEM_WGPU", "")
+    if v in ("", "0"):
+        return None
+    d = Path(v) if v != "1" else Path(sys.prefix) / "Library" if sys.platform == "win32" else Path(sys.prefix)
+    if not (d / "include" / "webgpu.h").exists() and not (d / "include" / "webgpu" / "webgpu.h").exists():
+        raise SystemExit(f"EBSDSIM_SYSTEM_WGPU: no webgpu.h in {d / 'include'}")
+    return d
+
 
 def _pypi_readme():
     """The README with its relative links made absolute (PyPI has no repository to resolve them in)."""
@@ -92,9 +107,11 @@ ENTRY_POINTS = "[console_scripts]\n" + "".join(f"{k} = {v}\n" for k, v in PROJEC
 
 
 def zig():
-    """$ZIG if set (e.g. CI's setup-zig), else the fetched .deps/zig-<version>."""
+    """$ZIG if set (e.g. CI's setup-zig), an installed one for a packager, else the fetched .deps/zig-<version>."""
     if os.environ.get("ZIG"):
         return Path(os.environ["ZIG"])
+    if system_wgpu() and shutil.which("zig"):
+        return Path(shutil.which("zig"))
     exe = DEPS / f"zig-{ZIG_VERSION}" / ("zig.exe" if sys.platform == "win32" else "zig")
     if not exe.exists():
         raise SystemExit("Zig missing: python scripts/fetch_deps.py")
@@ -103,7 +120,9 @@ def zig():
 
 def build_lib(tag):
     triple, rel, _ = TARGETS[tag]
-    wgpu = fetch_wgpu(tag)
+    wgpu = system_wgpu() or fetch_wgpu(tag)
+    if system_wgpu():
+        triple = triple.replace("gnu.2.28", "gnu.2.17")  # (conda-forge's oldest)
     prefix = ROOT / "zig-out" / "wheel" / tag
     cmd = [str(zig()), "build", "-Doptimize=ReleaseFast", f"-Dtarget={triple}", f"-Dwgpu={wgpu}", "--prefix", str(prefix)]
     print(" ", " ".join(cmd[1:4]))
@@ -145,10 +164,11 @@ def build_wheel(tag):
             files[f"ebsdsim/{rel.as_posix()}"] = p.read_bytes()
     files.update(web_files(wgpu))
     files[f"ebsdsim/_lib/{lib.name}"] = lib.read_bytes()
-    files[f"ebsdsim/_lib/{wgpu_name}"] = (wgpu / "lib" / wgpu_name).read_bytes()
-    # the release archives carry no license; wgpu-native is MIT OR Apache-2.0 (scripts/licenses/)
-    files["ebsdsim/_lib/wgpu-native-LICENSE.MIT"] = (ROOT / "scripts" / "licenses" / "wgpu-native-LICENSE.MIT").read_bytes()
-    out = write_wheel(files, tag)
+    if not system_wgpu():
+        files[f"ebsdsim/_lib/{wgpu_name}"] = (wgpu / "lib" / wgpu_name).read_bytes()
+        # the release archives carry no license; wgpu-native is MIT OR Apache-2.0 (scripts/licenses/)
+        files["ebsdsim/_lib/wgpu-native-LICENSE.MIT"] = (ROOT / "scripts" / "licenses" / "wgpu-native-LICENSE.MIT").read_bytes()
+    out = write_wheel(files, tag.replace("manylinux_2_28", "manylinux_2_17") if system_wgpu() else tag)
     print(f"{out.name}  {out.stat().st_size / 1e6:.1f} MB  ({triple})")
     return out
 

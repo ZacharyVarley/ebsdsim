@@ -3,16 +3,13 @@ name: release
 # A version tag (v0.3.0) releases: all six wheels and the static site are built on Linux (Zig
 # cross-compiles every platform), the wheels are installed and tested on Linux, Windows and macOS
 # (M1: every shader, the Python tests, the example notebooks and the web app on a GPU), then
-# published to PyPI (trusted publishing, no token), attached with the site and the executed
-# notebooks to a GitHub Release, and deployed to GitHub Pages (the app at
-# zacharyvarley.github.io/ebsdsim/, with the pipelines the M1's browser run compiled as its
-# first-visit warm-up). Run by hand (workflow_dispatch) it builds and tests only.
+# published to PyPI (trusted publishing, no token), and attached with the site and the executed
+# notebooks to a GitHub Release. The web app is deployed from main (pages.yml). Run by hand
+# (workflow_dispatch) it builds and tests only.
 #
-# Before the first release: on PyPI, the trusted publisher for this repository names workflow
-# "release.yml" and environment "pypi"; in the repository settings, create the environment
-# "pypi", set Pages' source to GitHub Actions and let tags v* deploy to the environment
-# "github-pages". The tag must equal __version__ in python/ebsdsim/_version.py (and
-# src/engine.zig's version).
+# On PyPI, the trusted publisher for this repository names workflow "release.yml" and environment
+# "pypi". The tag must equal __version__ in python/ebsdsim/_version.py (and src/engine.zig's
+# version).
 
 on:
   push:
@@ -140,11 +137,9 @@ jobs:
         shell: bash
         run: cd "$RUNNER_TEMP/tests" && "$PY" check_shaders.py
 
-      - name: Web app in headless Chrome (WebGPU), recording the pipelines it compiles
+      - name: Web app in headless Chrome (WebGPU)
         if: matrix.os == 'macos-15'
-        run: |
-          mkdir -p "$RUNNER_TEMP/pipelines"
-          node tests/test_web.mjs --dir out/web --save-pipelines "$RUNNER_TEMP/pipelines/pipelines.json"
+        run: node tests/test_web.mjs --dir out/web
 
       - name: Example notebooks (executed on the installed wheel)
         if: matrix.os == 'macos-15'
@@ -162,12 +157,6 @@ jobs:
         with:
           name: examples
           path: ${{ runner.temp }}/examples
-
-      - uses: actions/upload-artifact@v4
-        if: matrix.os == 'macos-15'
-        with:
-          name: pipelines
-          path: ${{ runner.temp }}/pipelines
 
   pypi:
     needs: test
@@ -187,45 +176,6 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: out/wheels
-
-  pages:
-    # the app at zacharyvarley.github.io/ebsdsim/ (one-time: Settings → Pages → Source: GitHub Actions)
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release
-          path: out
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: pipelines
-          path: pipelines
-
-      - name: Assemble the site
-        run: |
-          mkdir -p site
-          cp -r out/web/. site/
-          cp pipelines/pipelines.json site/ebsdsim/  # the first-visit warm-up (web/ebsdsim.js)
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
 
   github-release:
     needs: test

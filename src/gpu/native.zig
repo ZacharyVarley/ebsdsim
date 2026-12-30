@@ -69,6 +69,21 @@ const Procs = struct {
     QueueGetTimestampPeriod: *const fn (c.WGPUQueue) callconv(.c) f32,
 };
 
+/// The one version of wgpu-native that the engine runs on (scripts/fetch_deps.py fetches it, a test compares the two):
+/// its C interface changes from one to the next.
+pub const WGPU_NATIVE = "29.0.1.1";
+/// the version found, when it was another
+pub var other_version: ?[4]u8 = null;
+fn rightVersion(v: u32) bool {
+    const found = std.mem.toBytes(std.mem.nativeToBig(u32, v));
+    var parts = std.mem.splitScalar(u8, WGPU_NATIVE, '.');
+    for (found) |x| if ((std.fmt.parseInt(u8, parts.next().?, 10) catch unreachable) != x) {
+        other_version = found;
+        return false;
+    };
+    return true;
+}
+
 /// wgpu-native's own feature number (wgpu.h WGPUNativeFeature_Subgroup)
 const FEATURE_SUBGROUP: c.WGPUFeatureName = 0x00030021;
 
@@ -222,6 +237,9 @@ pub const Device = struct {
         };
         self.lib = try openLib(gpa, lib_path);
         errdefer self.lib.close();
+        // (first of all: another version may lack some of the functions)
+        const version = self.lib.lookup(*const fn () callconv(.c) u32, "wgpuGetVersion") orelse return error.MissingSymbol;
+        if (!rightVersion(version())) return error.OtherWgpuNative;
         self.p = try loadProcs(&self.lib);
 
         self.instance = self.p.CreateInstance.?(null) orelse return error.NoInstance;

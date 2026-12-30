@@ -1,8 +1,7 @@
 name: pages
 
 # The web app at https://zacharyvarley.github.io/ebsdsim/, built from main whenever something it is
-# made of changes (or by hand: Actions, pages, Run workflow). A release deploys it too, with the
-# list of kernels to compile ahead (release.yml).
+# made of changes (or by hand: Actions, pages, Run workflow).
 #
 # Once, in the repository settings: Pages, Source, GitHub Actions.
 

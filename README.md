@@ -6,7 +6,7 @@
 [![Documentation](https://readthedocs.org/projects/ebsdsim/badge/?version=latest)](https://ebsdsim.readthedocs.io/)
 [![Python](https://img.shields.io/pypi/pyversions/ebsdsim)](https://pypi.org/project/ebsdsim/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21908721.svg)](https://doi.org/10.5281/zenodo.21908721)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ZacharyVarley/ebsdsim/blob/main/LICENSE)
 
 ebsdsim computes dynamical EBSD master patterns from crystal structures on the GPU. Input is a CIF
 file, a unit cell with its atoms, or an entry of the bundled crystal library. Master patterns are

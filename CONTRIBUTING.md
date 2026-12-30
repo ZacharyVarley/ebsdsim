@@ -94,7 +94,7 @@ Releases are published by pushing a version tag. The
 [release workflow](.github/workflows/release.yml) builds the wheels for every platform on Linux
 (Zig cross-compiles them), installs and tests them on Linux, Windows and macOS (on the M1's GPU:
 every shader and the Python tests), and publishes them to PyPI by trusted publishing; it
-attaches them and the site to a GitHub Release and deploys the web app to GitHub Pages.
+attaches them and the site to a GitHub Release.
 
 **One-time setup**
 
@@ -116,6 +116,13 @@ attaches them and the site to a GitHub Release and deploys the web app to GitHub
    git tag v0.3.0
    git push origin v0.3.0
    ```
+
+**Packagers.** wgpu-native is pinned to one version (`WGPU_VERSION` in `scripts/fetch_deps.py`), and the engine refuses
+any other. Wheels contain it. To build against an installed wgpu-native and Zig instead, as conda-forge does:
+
+```bash
+EBSDSIM_SYSTEM_WGPU=1 python -m pip install . --no-deps --no-build-isolation   # 1: this environment, or a directory
+```
 
 By hand: `python scripts/fetch_deps.py --all`, then `python scripts/build_wheels.py` builds
 every platform's wheel into `dist/`.

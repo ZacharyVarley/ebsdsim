@@ -2,7 +2,7 @@
 
 It builds the wheel for this machine with scripts/build_wheels.py: Zig (fetched into .deps/ on
 first use, or $ZIG) compiles the engine and ebsdsim.wasm, and wgpu-native for this platform is
-fetched and checksummed. Release wheels for every platform come from build_wheels.py directly.
+fetched and checksummed (or, for packagers, an installed one is used: EBSDSIM_SYSTEM_WGPU). Release wheels for every platform come from build_wheels.py directly.
 """
 import io
 import shutil
@@ -28,7 +28,7 @@ def get_requires_for_build_editable(config_settings=None):
 
 def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     import os
-    if not os.environ.get("ZIG"):
+    if not os.environ.get("ZIG") and not bw.system_wgpu():
         fetch_zig()
     whl = bw.build_wheel(host_wheel_tag())
     shutil.copy2(whl, Path(wheel_directory) / whl.name)

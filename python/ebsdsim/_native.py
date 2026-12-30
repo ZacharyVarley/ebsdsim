@@ -97,7 +97,7 @@ def _names() -> tuple[str, str]:
 
 
 def _find(env: str, name: str, dev_dirs: list[Path]) -> Path:
-    """EBSDSIM_LIB / EBSDSIM_WGPU, then the package's _lib/ (wheels), then a source checkout."""
+    """EBSDSIM_LIB / EBSDSIM_WGPU, then the package's _lib/ (wheels), then a source checkout or the environment (conda)."""
     if os.environ.get(env):
         return Path(os.environ[env])
     for d in [HERE / "_lib", *dev_dirs]:
@@ -122,6 +122,9 @@ def load() -> tuple[ctypes.CDLL, str]:
     wgpu_dirs = [
         d for d in wgpu_dirs if ("arm64" in d.parent.name or "aarch64" in d.parent.name) == arm
     ] or wgpu_dirs
+    # (a conda package has wgpu-native as a package of its own)
+    env = Path(sys.prefix)
+    wgpu_dirs += [env / "Library" / "bin"] if sys.platform == "win32" else [env / "lib"]
     wgpu_path = _find("EBSDSIM_WGPU", wgpu_name, wgpu_dirs)
     lib = ctypes.CDLL(str(lib_path))
     for name, (args, res) in _SIGS.items():

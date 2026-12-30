@@ -4,7 +4,9 @@ arguments, those of ebsdsim 0.2 among them (accepted and ignored, with one warni
 from __future__ import annotations
 
 import inspect
+import re
 import warnings
+from pathlib import Path
 
 import pytest
 
@@ -132,3 +134,13 @@ def test_material_to_cif():
     assert "\nN2 N 0.3333333333 0.6666666667 0.377 0.9 0.4\n" in cif
     hm = es.Material(cell=es.Cell(3.524, 3.524, 3.524, space_group="Fm-3m"), atoms=[es.Atom("Ni", 0, 0, 0)])
     assert "_symmetry_space_group_name_H-M 'Fm-3m'" in hm.to_cif()
+
+
+def test_one_version_of_wgpu_native():
+    """The version that is fetched for the wheels is the one the engine accepts."""
+    root = Path(__file__).resolve().parent.parent
+    if not (root / "scripts").exists():
+        pytest.skip("needs the source checkout")
+    fetched = re.search(r'^WGPU_VERSION = "v([\d.]+)"', (root / "scripts" / "fetch_deps.py").read_text(encoding="utf-8"), re.M)[1]
+    accepted = re.search(r'^pub const WGPU_NATIVE = "([\d.]+)"', (root / "src" / "gpu" / "native.zig").read_text(encoding="utf-8"), re.M)[1]
+    assert fetched == accepted

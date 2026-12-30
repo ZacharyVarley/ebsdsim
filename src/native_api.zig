@@ -26,7 +26,11 @@ export fn es_version() [*:0]const u8 {
 export fn es_create(lib_path: [*:0]const u8) ?*Engine {
     create_err_len = 0;
     const dev = gpu.Backend.Device.init(gpa, std.mem.span(lib_path)) catch |e| {
-        const m = std.fmt.bufPrint(&create_err, "GPU init failed: {s}", .{@errorName(e)}) catch "GPU init failed";
+        const native = gpu.Backend;
+        const m = if (native.other_version) |v|
+            std.fmt.bufPrint(&create_err, "wgpu-native {d}.{d}.{d}.{d} found, but this ebsdsim needs {s}: {s}", .{ v[0], v[1], v[2], v[3], native.WGPU_NATIVE, std.mem.span(lib_path) }) catch "another version of wgpu-native is needed"
+        else
+            std.fmt.bufPrint(&create_err, "GPU init failed: {s}", .{@errorName(e)}) catch "GPU init failed";
         create_err_len = m.len;
         return null;
     };
