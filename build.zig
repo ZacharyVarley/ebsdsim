@@ -45,6 +45,8 @@ pub fn build(b: *std.Build) void {
     lib_mod.addImport("shaders", shaders);
     lib_mod.addAnonymousImport("atoms.bin", atoms);
     const lib = b.addLibrary(.{ .name = "ebsdsim", .root_module = lib_mod, .linkage = .dynamic });
+    // room in the header for the paths that packagers write into it (macOS)
+    lib.headerpad_max_install_names = true;
     b.installArtifact(lib);
 
     // Native probe: open the GPU, print the adapter, run a tiny kernel.
