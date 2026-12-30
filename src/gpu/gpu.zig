@@ -50,6 +50,11 @@ pub const NO_PIPE: u32 = 0xffffffff;
 /// GPU traffic counters: dispatches recorded, submits, reads queued and waits (round trips).
 pub const Counts = extern struct { dispatches: u32 = 0, submits: u32 = 0, reads: u32 = 0, waits: u32 = 0 };
 
+/// Work handed over at once to a slow graphics card, in ms of an RTX 5070: a tenth of a second or two on it.
+pub const SMALL_PIECE = 5;
+/// How often work that the system stopped is handed over again, each time in pieces a quarter as large.
+pub const TRIES = 5;
+
 pub const Gpu = struct {
     gpa: Allocator,
     dev: *Backend.Device,
@@ -100,6 +105,7 @@ pub const Gpu = struct {
             .gpa = gpa,
             .dev = dev,
             .lim = lim,
+            .piece = if (lim.slow != 0) SMALL_PIECE else 50,
             .ustage = ustage,
             .ubuf = dev.createBuffer(UNIFORM_ARENA, .uniform),
             .ualign = @max(@as(usize, lim.uniform_align), 16),
@@ -471,7 +477,12 @@ pub const Gpu = struct {
     pub fn wait(self: *Gpu) !void {
         self.counts.waits += 1;
         self.submit();
-        try self.dev.wait();
+        self.dev.wait() catch |err| {
+            // (the system stopped some of it: in smaller pieces next time)
+            if (@as(anyerror, err) == error.WorkDropped) self.piece = @max(self.piece / 4, 0.2);
+            self.read_landed = self.read_seq;
+            return err;
+        };
         self.read_landed = self.read_seq;
         if (self.oversize != null) return error.DispatchTooLarge;
         if (self.bad_pipe) {

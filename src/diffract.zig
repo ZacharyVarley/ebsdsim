@@ -200,19 +200,31 @@ pub const Crystal = struct {
         defer r.deinit();
         var out = g.storage(own.len * 4);
         defer g.release(&out);
-        var rep = try self.run(g, &r, &self.layout, d, dir, out);
-        g.read(out, 0, std.mem.sliceAsBytes(own));
-        try g.wait();
-        if (dark(own, self.lat.sites) > 0 and g.retreat()) rep = try self.over(g, &r, &self.layout, d, dir, out, own);
+        var rep = try self.insist(g, &r, &self.layout, d, dir, out, own, self.attempt(g, &r, &self.layout, d, dir, out, own));
         rep.again = try self.again(g, &r, d, own);
         return rep;
     }
 
-    /// `run` once more, with small kernels: with larger ones the graphics card left directions without any light.
-    pub fn over(self: *Crystal, g: *Gpu, r: *const Ready, layout: *?tiles.Layout, d: Directions, dir: Buf, out: Buf, own: []f32) !Report {
+    /// `run`, and its light in `own`. (`dir` is written anew: what filled it may have been lost.)
+    pub fn attempt(self: *Crystal, g: *Gpu, r: *const Ready, layout: *?tiles.Layout, d: Directions, dir: Buf, out: Buf, own: []f32) anyerror!Report {
+        g.writeSlice(dir, 0, [4]f32, d.v);
         const rep = try self.run(g, r, layout, d, dir, out);
         g.read(out, 0, std.mem.sliceAsBytes(own));
         try g.wait();
+        return rep;
+    }
+    /// What the first attempt gave, or when the graphics card did not do all of its work, what further ones give: with
+    /// smaller pieces of work when the system stopped some, with small kernels when directions are without light.
+    pub fn insist(self: *Crystal, g: *Gpu, r: *const Ready, layout: *?tiles.Layout, d: Directions, dir: Buf, out: Buf, own: []f32, first: anyerror!Report) !Report {
+        var got = first;
+        for (0..gpu.TRIES) |_| {
+            if (got) |rep| {
+                if (dark(own, self.lat.sites) == 0) return rep;
+                if (!g.retreat()) return error.NoLight;
+            } else |err| if (err != error.WorkDropped) return err;
+            got = self.attempt(g, r, layout, d, dir, out, own);
+        }
+        const rep = try got;
         return if (dark(own, self.lat.sites) > 0) error.NoLight else rep;
     }
 
@@ -316,10 +328,11 @@ pub const Crystal = struct {
                 g.writeSlice(dir, 0, [4]f32, v);
                 var layout: ?tiles.Layout = null;
                 defer if (layout) |*x| x.deinit(self.gpa);
-                _ = try self.run(g, if (s == .calm) &calm else &alone, &layout, .{ .v = v, .kij = if (s == .calm) kij else null }, dir, out);
                 const new = try a.alloc(f32, n * ns);
-                g.read(out, 0, std.mem.sliceAsBytes(new));
-                try g.wait();
+                const some_: Directions = .{ .v = v, .kij = if (s == .calm) kij else null };
+                for (0..gpu.TRIES + 1) |t| {
+                    if (self.attempt(g, if (s == .calm) &calm else &alone, &layout, some_, dir, out, new)) |_| break else |err| if (err != error.WorkDropped or t == gpu.TRIES) return err;
+                }
                 const mine = new[0 .. some.items.len * ns];
                 try rounds.scale(mine, ref, new[mine.len..], own, ns);
                 try rounds.settle(some.items, mine, own, ns);

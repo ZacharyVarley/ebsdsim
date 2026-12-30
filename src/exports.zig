@@ -453,6 +453,13 @@ export fn es_limit(e: *Engine, threads: u32, bytes: u32, subgroups: u32) void {
     e.g.faulty = subgroups == 2;
 }
 
+/// Have the `n`th submission from now get lost without a word, as when the system stops it, for tests (native only).
+export fn es_lose(e: *Engine, n: u32) void {
+    if (comptime @import("builtin").cpu.arch == .wasm32) return;
+    e.g.dev.watch = true;
+    e.g.dev.lose = e.g.dev.sent + n;
+}
+
 /// Whether the light of all atoms together comes from a matrix (src/tiles.zig), for tests: 0 never, 1 where it is less
 /// work, 2 wherever it can.
 export fn es_matrix(when: u32) void {

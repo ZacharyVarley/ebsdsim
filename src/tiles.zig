@@ -614,7 +614,7 @@ pub fn solve(gpa: std.mem.Allocator, g: *Gpu, x: *const Prepared, split: f64, lo
             from = to[0];
         }
     }
-    batch = @max(1, @min(batch, @as(u32, @intFromFloat(@min(1e6, PASS / most)))));
+    batch = @max(1, @min(batch, @as(u32, @intFromFloat(@min(1e6, PASS * @min(1, g.piece / 50) / most)))));
     p.site_at = @intCast(batch * matrix / 4);
     const vectors = @as(u64, 2 * (all + NF)) * PIX * M * 4;
     const span = plan.side[0] * plan.side[1] / PIX;

@@ -141,7 +141,7 @@ jobs:
           cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" check_shaders.py
 
       - name: Python tests on the GPU (a copy outside the checkout, so they import the wheel)
-        run: cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" -m pytest -q -p no:cacheprovider test_api.py test_simulate.py test_physics.py
+        run: cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" -m pytest -q -p no:cacheprovider -o faulthandler_timeout=300 --durations=5 test_api.py test_simulate.py test_physics.py
 
       - name: App launcher
         run: cd "$RUNNER_TEMP/tests" && "$RUNNER_TEMP/venv/bin/python" test_app.py

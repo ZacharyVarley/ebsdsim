@@ -129,7 +129,13 @@ pub const Engine = struct {
             self.electrons = null;
         }
         if (self.kernel == null) self.kernel = try .init(self.gpa);
-        self.electrons = try transport.solve(self.gpa, &self.g, &self.kernel.?, atoms, s.voltage_kv, s.sigma_deg, s.band_gap_ev);
+        var tries: u32 = 0;
+        self.electrons = while (true) : (tries += 1) {
+            break transport.solve(self.gpa, &self.g, &self.kernel.?, atoms, s.voltage_kv, s.sigma_deg, s.band_gap_ev) catch |err| {
+                if (@as(anyerror, err) == error.WorkDropped and tries < gpu_mod.TRIES) continue;
+                return err;
+            };
+        };
         self.electrons_key = key;
         return &self.electrons.?;
     }
@@ -162,8 +168,16 @@ pub const Engine = struct {
         const s = if (self.sim) |*x| x else return error.NoSimulation;
         const vals = try s.values(self.gpa, bin, site);
         defer self.gpa.free(vals);
-        if (self.unfold == null) self.unfold = try .init(self.gpa, &self.g, s.grid.kij, s.grid.halfw, s.pg_ops, s.normals);
-        const out = try self.unfold.?.sheets(self.gpa, &self.g, vals);
+        var tries: u32 = 0;
+        const out = while (true) : (tries += 1) {
+            if (self.unfold == null) self.unfold = try .init(self.gpa, &self.g, s.grid.kij, s.grid.halfw, s.pg_ops, s.normals);
+            break self.unfold.?.sheets(self.gpa, &self.g, vals) catch |err| {
+                if (@as(anyerror, err) != error.WorkDropped or tries == gpu_mod.TRIES) return err;
+                self.unfold.?.deinit(&self.g);
+                self.unfold = null;
+                continue;
+            };
+        };
         if (!raw) sector.normalize(out);
         return out;
     }

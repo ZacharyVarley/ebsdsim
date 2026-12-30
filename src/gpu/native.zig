@@ -99,6 +99,21 @@ fn svSlice(v: c.WGPUStringView) []const u8 {
     return @as([*]const u8, @ptrCast(d))[0..v.length];
 }
 
+const builtin = @import("builtin");
+const posix = struct {
+    extern "c" fn usleep(us: c_uint) c_int;
+};
+const windows = struct {
+    extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void;
+};
+fn nap() void {
+    if (builtin.os.tag == .windows) windows.Sleep(1) else _ = posix.usleep(500);
+}
+/// naps until a graphics card that says nothing is given up (some minutes)
+const PATIENCE = 360_000;
+/// submissions that can be checked at once, twice over (`mark`)
+const RING = 8192;
+
 const Pending = struct {
     staging: c.WGPUBuffer,
     size: usize,
@@ -167,6 +182,18 @@ pub const Device = struct {
     since_len: usize = 0,
     lost: bool = false,
 
+    /// Metal: a submission that the system stops (it took too long, say) counts as done, its results are missing, and wgpu
+    /// says nothing. So each one ends by setting its place in a ring to 1, which `wait` looks at.
+    watch: bool = false,
+    marks: u32 = 0,
+    one: u32 = 0,
+    ring: [RING]u32 = undefined,
+    /// submissions so far, and how many of them have been looked at
+    sent: u64 = 0,
+    seen: u64 = 0,
+    /// for tests: the submission with this number is not made
+    lose: u64 = 0,
+
     /// profiling (setProfile): every dispatch in its own pass with timestamps
     has_ts: bool = false,
     prof_on: bool = false,
@@ -230,6 +257,8 @@ pub const Device = struct {
         self.info_len = txt.len;
         const sg = [2]u32{ ainfo.subgroupMinSize, ainfo.subgroupMaxSize };
         const metal = ainfo.backendType == c.WGPUBackendType_Metal;
+        self.watch = metal;
+        const slow = metal or ainfo.adapterType != c.WGPUAdapterType_DiscreteGPU;
         self.p.AdapterInfoFreeMembers.?(ainfo);
 
         // device: ask for everything the adapter offers (as the browser app does for the
@@ -304,6 +333,7 @@ pub const Device = struct {
             // naga compiles dot4U8Packed (checked against wgpu-native 29)
             .packed_dot = 1,
             .max_invocations = if (metal) @min(dlim.maxComputeInvocationsPerWorkgroup, api.METAL_THREADS) else dlim.maxComputeInvocationsPerWorkgroup,
+            .slow = @intFromBool(slow),
             .subgroups = @intFromBool(has_sg),
             .subgroup_min = sg[0],
             .subgroup_max = sg[1],
@@ -524,10 +554,8 @@ pub const Device = struct {
                 if (pick == null or st.index < pick.?.index) pick = st;
             }
             const st = pick orelse return null;
-            while (st.state == .mapping) {
-                _ = self.p.DevicePoll(self.device, 1, &st.index);
-                self.p.InstanceProcessEvents.?(self.instance);
-            }
+            var naps: u32 = 0;
+            while (st.state == .mapping) if (!self.poll(&st.index, &naps)) return null;
         }
         const st = pick orelse return null;
         if (st.state == .ready and st.size >= size) return st;
@@ -806,9 +834,10 @@ pub const Device = struct {
         if (self.prof_pipes.items.len > 0) self.resolveProfile();
         var index: c.WGPUSubmissionIndex = 0;
         if (self.encoder != null) {
+            if (self.watch) self.mark();
             const cb = self.p.CommandEncoderFinish.?(self.encoder, null);
             const cbs = [_]c.WGPUCommandBuffer{cb};
-            index = self.p.QueueSubmitForIndex(self.queue, 1, &cbs);
+            index = self.p.QueueSubmitForIndex(self.queue, if (self.lose != 0 and self.lose == self.sent) 0 else 1, &cbs);
             self.p.CommandBufferRelease.?(cb);
             self.p.CommandEncoderRelease.?(self.encoder);
             self.encoder = null;
@@ -836,6 +865,34 @@ pub const Device = struct {
         }
     }
 
+    fn mark(self: *Device) void {
+        if (self.marks == 0) {
+            self.marks = self.createBuffer(4 * RING, .storage);
+            self.one = self.createBuffer(4, .storage);
+            self.writeBuffer(self.one, 0, std.mem.asBytes(&@as(u32, 1)));
+        }
+        const k = self.sent % RING;
+        self.clearBuffer(self.marks, 4 * ((k + RING / 2) % RING), 4);
+        self.copyBuffer(self.one, 0, self.marks, 4 * k, 4);
+        self.sent += 1;
+    }
+
+    /// Let the device go on until submission `last` is done, or for a moment. False when it has said nothing for minutes.
+    fn poll(self: *Device, last: *const c.WGPUSubmissionIndex, naps: *u32) bool {
+        // (under Metal wgpu waits for a submission to succeed: for ever, when the system stopped it)
+        _ = self.p.DevicePoll(self.device, @intFromBool(!self.watch), last);
+        self.p.InstanceProcessEvents.?(self.instance);
+        if (!self.watch) return true;
+        if (naps.* == PATIENCE) {
+            self.lost = true;
+            self.setError("the graphics card does not answer");
+            return false;
+        }
+        naps.* += 1;
+        nap();
+        return true;
+    }
+
     fn onMapped(status: c.WGPUMapAsyncStatus, msg: c.WGPUStringView, ud1: ?*anyopaque, ud2: ?*anyopaque) callconv(.c) void {
         _ = msg;
         _ = ud2;
@@ -846,7 +903,20 @@ pub const Device = struct {
     /// Block until every submitted read has been copied to its destination.
     pub fn wait(self: *Device) !void {
         self.submit();
-        return self.settle(self.pending.items.len);
+        const upto = self.sent;
+        if (upto == self.seen) return self.settle(self.pending.items.len);
+        self.readBuffer(self.marks, 0, 4 * RING, @ptrCast(&self.ring), 0);
+        self.submit();
+        try self.settle(self.pending.items.len);
+        var k = @max(self.seen, upto -| RING / 2);
+        self.seen = self.sent;
+        while (k < upto) : (k += 1) if (self.ring[k % RING] != 1) {
+            // (what was to fill these may be missing as well)
+            self.destroyBuffer(self.marks);
+            self.destroyBuffer(self.one);
+            self.marks = 0;
+            return error.WorkDropped;
+        };
     }
 
     /// Block until the reads numbered up to `seq` (and every read queued before them) have been
@@ -872,6 +942,7 @@ pub const Device = struct {
         const first = self.pending.items[0..k];
         var last: c.WGPUSubmissionIndex = 0;
         for (first) |r| last = @max(last, r.index);
+        var naps: u32 = 0;
         while (true) {
             var busy = false;
             for (first) |r| {
@@ -879,8 +950,7 @@ pub const Device = struct {
             }
             // (a lost device fails its mappings: their callbacks still come, before the entries go)
             if (!busy) break;
-            _ = self.p.DevicePoll(self.device, 1, &last);
-            self.p.InstanceProcessEvents.?(self.instance);
+            if (!self.poll(&last, &naps)) return error.NoAnswer;
         }
         var failed = false;
         for (first) |r| {

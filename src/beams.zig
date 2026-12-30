@@ -242,7 +242,7 @@ pub fn solve(gpa: std.mem.Allocator, g: *Gpu, x: *const Prepared, dir: Buf, coun
     const per_some = @max(2 * pairs * up(N, 1024), (2 * p.p + 1) * p.p) * 8;
     const per_c = @max(@as(u64, x.small[0]) * x.small[1] * M[2], @as(u64, x.small[0]) * M[1] * M[2]) * 8;
     const room = @min(384 << 20, g.lim.max_storage_binding);
-    const D: u32 = @intCast(std.math.clamp(@min(room / @max(per_vec, per_some), (128 << 20) / per_c, TOGETHER), 1, TOGETHER));
+    const D: u32 = @intCast(std.math.clamp(@min(room / @max(per_vec, per_some), (128 << 20) / per_c, @as(u64, @intFromFloat(@max(8, TOGETHER * @min(1, g.piece / 50))))), 1, TOGETHER));
     const per_field = @as(u64, x.large[0]) * x.large[1] * M[2] * 8;
     const F: u32 = @intCast(std.math.clamp((128 << 20) / per_field, 1, @as(u64, D) * RANK));
     const small_size: u64 = @as(u64, p.p) * (5 * p.p + RANK);

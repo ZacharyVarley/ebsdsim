@@ -252,6 +252,7 @@ function gpuImports(state) {
       v.setUint32(48, state.subgroup[0], true);
       v.setUint32(52, state.subgroup[1], true);
       v.setUint32(56, device.features.has("subgroup-size-control") ? 1 : 0, true);
+      v.setUint32(60, /nvidia|amd/i.test(state.adapterInfo.vendor) ? 0 : 1, true);
     },
     info(ptr, cap) {
       const b = utf8enc.encode(state.info).subarray(0, cap);

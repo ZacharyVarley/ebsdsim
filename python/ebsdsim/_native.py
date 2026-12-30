@@ -68,6 +68,7 @@ _SIGS = {
     "es_library_rows": ([P, SZ, SZ, P, SZ], I64),
     "es_library_cif": ([P, U32, P, SZ], I64),
     "es_limit": ([P, U32, U32, U32], None),
+    "es_lose": ([P, U32], None),
     "es_cell_info": ([P, P, SZ], I64),
     "es_electrons": ([P, P, SZ], I64),
     "es_light": ([P, ctypes.c_double, ctypes.c_double, f32p, U32, U32, f32p], I32),

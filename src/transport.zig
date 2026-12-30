@@ -746,11 +746,17 @@ pub fn solve(gpa: std.mem.Allocator, gp: *Gpu, kernel: *const solid_mod.Kernel, 
     var b_from = gp.storage(Z * G * N * 4);
     defer inline for (.{ &b_tab, &b_phi, &b_psi, &b_src, &b_out, &b_phi2, &b_psi2, &b_film, &b_from }) |b| gp.release(b);
     gp.writeSlice(b_tab, 0, f32, tab.v.items);
+    const slow = gp.piece < 50; // (each by itself then)
     gp.dispatch(march, L, 1, 1, &.{ gp.uniform(0, std.mem.asBytes(&par)), b_tab.at(1), b_phi.at(2), b_psi.at(3), b_film.at(4), b_from.at(5) });
+    if (slow) gp.submit();
     gp.dispatch(source, @intCast(G), N, 1, &.{ gp.uniform(0, std.mem.asBytes(&par)), b_tab.at(1), b_phi.at(2), b_psi.at(3), b_src.at(4) });
+    if (slow) gp.submit();
     gp.dispatch(leave_, N, ZO, 1, &.{ gp.uniform(0, std.mem.asBytes(&par)), b_tab.at(1), b_out.at(4), b_src.at(5) });
+    if (slow) gp.submit();
     gp.dispatch(march, 1, FILMS, 1, &.{ gp.uniform(0, std.mem.asBytes(&films)), b_tab.at(1), b_phi2.at(2), b_psi2.at(3), b_film.at(4), b_phi.at(5) });
+    if (slow) gp.submit();
     gp.dispatch(march, 1, Z, 1, &.{ gp.uniform(0, std.mem.asBytes(&from)), b_tab.at(1), b_phi2.at(2), b_psi2.at(3), b_from.at(4), b_phi.at(5) });
+    if (slow) gp.submit();
     const out = try tmp.alloc(f32, cells);
     const film = try tmp.alloc(f32, FILMS * G * N);
     const set = try tmp.alloc(f32, Z * G * N);

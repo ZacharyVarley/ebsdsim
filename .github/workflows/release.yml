@@ -129,7 +129,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tests" && cp tests/*.py tests/exact.json "$RUNNER_TEMP/tests/"
           cd "$RUNNER_TEMP/tests"
           if [ "$RUNNER_OS" = macOS ]; then only=(); else only=(-m "not gpu"); fi
-          "$PY" -m pytest -q -p no:cacheprovider "${only[@]}" test_api.py test_simulate.py test_physics.py
+          "$PY" -m pytest -q -p no:cacheprovider -o faulthandler_timeout=300 --durations=5 "${only[@]}" test_api.py test_simulate.py test_physics.py
 
       - name: App launcher
         shell: bash

@@ -706,15 +706,16 @@ pub fn step(e: *Engine) !bool {
     if (looks) r.ways = check_mod.Ways.init(e, &r.crystal, bin.kv, L) catch null;
     // (a first run looks further ahead, so that the kernels compile in the background)
     r.look(e, if (bi == 0 and e.g.pipes.count() > known) AHEAD else 1) catch {};
-    try e.g.wait();
+    const first: anyerror!diffract.Report = if (e.g.wait()) how else |err| err;
     if (e.cancel.get()) return error.Cancelled;
-    const none = diffract.dark(own, ns);
-    if (none > 0 and e.g.retreat()) {
-        e.events.log("simulation: the graphics card left {d} of {d} directions without light and did not say so. Computed again, with small kernels", .{ none, n_k });
+    const none = if (first) |_| diffract.dark(own, ns) else |_| 0;
+    if (none > 0 or (if (first) |_| false else |err| err == error.WorkDropped)) {
+        if (none > 0) e.events.log("simulation: the graphics card left {d} of {d} directions without light and did not say so. Computed again, with small kernels", .{ none, n_k });
+        if (none == 0) e.events.log("simulation: the system stopped work of the graphics card. Computed again, in smaller pieces", .{});
         if (r.ways) |*x| x.deinit();
         r.ways = null;
-        how = try r.crystal.over(&e.g, &now, &r.crystal.layout, all, r.dir, r.out, own);
     }
+    how = try r.crystal.insist(&e.g, &now, &r.crystal.layout, all, r.dir, r.out, own, first);
 
     const twice = try r.crystal.again(&e.g, &now, all, own);
     if (e.cancel.get()) return error.Cancelled;

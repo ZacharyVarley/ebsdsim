@@ -43,6 +43,8 @@ pub const Limits = extern struct {
     subgroup_max: u32 = 0,
     /// a kernel may ask for a subgroup size (@subgroup_size)
     subgroup_control: u32 = 0,
+    /// not a separate graphics card, or an Apple one: work goes over in small pieces, before a watchdog stops it
+    slow: u32 = 0,
 };
 
 /// The most threads of a group under Metal. An Apple GPU divides its registers among a group's threads: a kernel that

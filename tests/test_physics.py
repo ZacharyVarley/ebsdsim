@@ -366,6 +366,22 @@ def e_n(a, b):
     return np.sqrt(max(0.0, 2 - 2 * np.corrcoef(a, b)[0, 1]))
 
 
+def test_work_that_the_system_stops():
+    """A submission that macOS stops, because it took too long, counts as done and leaves nothing. The engine notices, whichever
+    it is, and computes it again: the electrons, the self-check, the pattern, the sheets."""
+    def run(lost):
+        with Engine() as e:
+            if lost:
+                e._lib.es_lose(e._e, lost)
+            s = fresh(e, "GaN", halfw=30, marginal_coverage=0.4).simulate()
+            assert s["failed"] == 0
+            return e.sheets(raw=True).astype(float).ravel()
+
+    want = run(0)
+    for lost in (1, 2, 4, 7, 11, 16, 22, 29):
+        assert e_n(run(lost), want) < 0.02, lost
+
+
 def test_a_card_that_drops_work(eng):
     """Apple GPUs do not run a kernel with more threads than its registers allow, and say nothing: the light is zero.
     The engine notices, also where another solver gives a part of the light, and goes on with small kernels."""
