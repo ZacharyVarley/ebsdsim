@@ -110,7 +110,7 @@ jobs:
   gpu-macos:
     needs: build
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       PYTHONUNBUFFERED: "1"
     steps:
